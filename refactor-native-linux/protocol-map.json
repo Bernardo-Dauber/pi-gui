@@ -1,0 +1,962 @@
+{
+  "protocol": {
+    "name": "pi-gui",
+    "version": 1,
+    "framing": "ndjson",
+    "maxMessageBytes": 8388608
+  },
+  "channels": [
+    {
+      "key": "extensionViewOpenFile",
+      "channel": "pi-gui:extension-view-open-file",
+      "type": "event",
+      "rpc": "pi-gui:extension-view-open-file",
+      "owner": "pi-core"
+    },
+    {
+      "key": "listExtensionViews",
+      "channel": "pi-gui:list-extension-views",
+      "type": "request",
+      "rpc": "pi-gui:list-extension-views",
+      "owner": "pi-core"
+    },
+    {
+      "key": "openExtensionView",
+      "channel": "pi-gui:open-extension-view",
+      "type": "request",
+      "rpc": "pi-gui:open-extension-view",
+      "owner": "pi-core"
+    },
+    {
+      "key": "sendExtensionViewMessage",
+      "channel": "pi-gui:send-extension-view-message",
+      "type": "request",
+      "rpc": "pi-gui:send-extension-view-message",
+      "owner": "pi-core"
+    },
+    {
+      "key": "closeExtensionView",
+      "channel": "pi-gui:close-extension-view",
+      "type": "request",
+      "rpc": "pi-gui:close-extension-view",
+      "owner": "pi-core"
+    },
+    {
+      "key": "runExtensionAction",
+      "channel": "pi-gui:run-extension-action",
+      "type": "request",
+      "rpc": "pi-gui:run-extension-action",
+      "owner": "pi-core"
+    },
+    {
+      "key": "extensionViewMessage",
+      "channel": "pi-gui:extension-view-message",
+      "type": "event",
+      "rpc": "pi-gui:extension-view-message",
+      "owner": "pi-core"
+    },
+    {
+      "key": "extensionViewCatalogChanged",
+      "channel": "pi-gui:extension-view-catalog-changed",
+      "type": "event",
+      "rpc": "pi-gui:extension-view-catalog-changed",
+      "owner": "pi-core"
+    },
+    {
+      "key": "stateRequest",
+      "channel": "pi-gui:state-request",
+      "type": "request",
+      "rpc": "pi-gui:state-request",
+      "owner": "pi-core"
+    },
+    {
+      "key": "stateChanged",
+      "channel": "pi-gui:state-changed",
+      "type": "event",
+      "rpc": "pi-gui:state-changed",
+      "owner": "pi-core"
+    },
+    {
+      "key": "getTaskWorkbenchTemplate",
+      "channel": "pi-gui:get-task-workbench-template",
+      "type": "request",
+      "rpc": "pi-gui:get-task-workbench-template",
+      "owner": "pi-core"
+    },
+    {
+      "key": "saveTaskWorkbenchTemplate",
+      "channel": "pi-gui:save-task-workbench-template",
+      "type": "request",
+      "rpc": "pi-gui:save-task-workbench-template",
+      "owner": "pi-core"
+    },
+    {
+      "key": "selectedTranscriptRequest",
+      "channel": "pi-gui:selected-transcript-request",
+      "type": "request",
+      "rpc": "pi-gui:selected-transcript-request",
+      "owner": "pi-core"
+    },
+    {
+      "key": "selectedTranscriptChanged",
+      "channel": "pi-gui:selected-transcript-changed",
+      "type": "event",
+      "rpc": "pi-gui:selected-transcript-changed",
+      "owner": "pi-core"
+    },
+    {
+      "key": "selectedTranscriptResend",
+      "channel": "pi-gui:selected-transcript-resend",
+      "type": "notification",
+      "rpc": "pi-gui:selected-transcript-resend",
+      "owner": "pi-core"
+    },
+    {
+      "key": "extensionUiChanged",
+      "channel": "pi-gui:extension-ui-changed",
+      "type": "event",
+      "rpc": "pi-gui:extension-ui-changed",
+      "owner": "pi-core"
+    },
+    {
+      "key": "appCommand",
+      "channel": "pi-gui:app-command",
+      "type": "event",
+      "rpc": "pi-gui:app-command",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "workspacePicked",
+      "channel": "pi-gui:workspace-picked",
+      "type": "event",
+      "rpc": "pi-gui:workspace-picked",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "clipboardImagePasted",
+      "channel": "pi-gui:clipboard-image-pasted",
+      "type": "event",
+      "rpc": "pi-gui:clipboard-image-pasted",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "addWorkspacePath",
+      "channel": "pi-gui:add-workspace-path",
+      "type": "request",
+      "rpc": "pi-gui:add-workspace-path",
+      "owner": "pi-core"
+    },
+    {
+      "key": "pickWorkspace",
+      "channel": "pi-gui:pick-workspace",
+      "type": "request",
+      "rpc": "pi-gui:pick-workspace",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "selectWorkspace",
+      "channel": "pi-gui:select-workspace",
+      "type": "request",
+      "rpc": "pi-gui:select-workspace",
+      "owner": "pi-core"
+    },
+    {
+      "key": "renameWorkspace",
+      "channel": "pi-gui:rename-workspace",
+      "type": "request",
+      "rpc": "pi-gui:rename-workspace",
+      "owner": "pi-core"
+    },
+    {
+      "key": "removeWorkspace",
+      "channel": "pi-gui:remove-workspace",
+      "type": "request",
+      "rpc": "pi-gui:remove-workspace",
+      "owner": "pi-core"
+    },
+    {
+      "key": "reorderWorkspaces",
+      "channel": "pi-gui:reorder-workspaces",
+      "type": "request",
+      "rpc": "pi-gui:reorder-workspaces",
+      "owner": "pi-core"
+    },
+    {
+      "key": "reorderPinnedSessions",
+      "channel": "pi-gui:reorder-pinned-sessions",
+      "type": "request",
+      "rpc": "pi-gui:reorder-pinned-sessions",
+      "owner": "pi-core"
+    },
+    {
+      "key": "openWorkspaceInFinder",
+      "channel": "pi-gui:open-workspace-in-finder",
+      "type": "request",
+      "rpc": "pi-gui:open-workspace-in-finder",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "listEditors",
+      "channel": "pi-gui:list-editors",
+      "type": "request",
+      "rpc": "pi-gui:list-editors",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "setPreferredEditor",
+      "channel": "pi-gui:set-preferred-editor",
+      "type": "request",
+      "rpc": "pi-gui:set-preferred-editor",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "openWorkspaceInEditor",
+      "channel": "pi-gui:open-workspace-in-editor",
+      "type": "request",
+      "rpc": "pi-gui:open-workspace-in-editor",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "createWorktree",
+      "channel": "pi-gui:create-worktree",
+      "type": "request",
+      "rpc": "pi-gui:create-worktree",
+      "owner": "pi-core"
+    },
+    {
+      "key": "removeWorktree",
+      "channel": "pi-gui:remove-worktree",
+      "type": "request",
+      "rpc": "pi-gui:remove-worktree",
+      "owner": "pi-core"
+    },
+    {
+      "key": "openSkillInFinder",
+      "channel": "pi-gui:open-skill-in-finder",
+      "type": "request",
+      "rpc": "pi-gui:open-skill-in-finder",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "openExtensionInFinder",
+      "channel": "pi-gui:open-extension-in-finder",
+      "type": "request",
+      "rpc": "pi-gui:open-extension-in-finder",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "syncCurrentWorkspace",
+      "channel": "pi-gui:sync-current-workspace",
+      "type": "request",
+      "rpc": "pi-gui:sync-current-workspace",
+      "owner": "pi-core"
+    },
+    {
+      "key": "selectSession",
+      "channel": "pi-gui:select-session",
+      "type": "request",
+      "rpc": "pi-gui:select-session",
+      "owner": "pi-core"
+    },
+    {
+      "key": "renameSession",
+      "channel": "pi-gui:rename-session",
+      "type": "request",
+      "rpc": "pi-gui:rename-session",
+      "owner": "pi-core"
+    },
+    {
+      "key": "archiveSession",
+      "channel": "pi-gui:archive-session",
+      "type": "request",
+      "rpc": "pi-gui:archive-session",
+      "owner": "pi-core"
+    },
+    {
+      "key": "unarchiveSession",
+      "channel": "pi-gui:unarchive-session",
+      "type": "request",
+      "rpc": "pi-gui:unarchive-session",
+      "owner": "pi-core"
+    },
+    {
+      "key": "markSessionRead",
+      "channel": "pi-gui:mark-session-read",
+      "type": "request",
+      "rpc": "pi-gui:mark-session-read",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setSessionPinned",
+      "channel": "pi-gui:set-session-pinned",
+      "type": "request",
+      "rpc": "pi-gui:set-session-pinned",
+      "owner": "pi-core"
+    },
+    {
+      "key": "createSession",
+      "channel": "pi-gui:create-session",
+      "type": "request",
+      "rpc": "pi-gui:create-session",
+      "owner": "pi-core"
+    },
+    {
+      "key": "startThread",
+      "channel": "pi-gui:start-thread",
+      "type": "request",
+      "rpc": "pi-gui:start-thread",
+      "owner": "pi-core"
+    },
+    {
+      "key": "forkThread",
+      "channel": "pi-gui:fork-thread",
+      "type": "request",
+      "rpc": "pi-gui:fork-thread",
+      "owner": "pi-core"
+    },
+    {
+      "key": "sendChildThreadFollowUp",
+      "channel": "pi-gui:send-child-thread-follow-up",
+      "type": "request",
+      "rpc": "pi-gui:send-child-thread-follow-up",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setChildSupervisionLoop",
+      "channel": "pi-gui:set-child-supervision-loop",
+      "type": "request",
+      "rpc": "pi-gui:set-child-supervision-loop",
+      "owner": "pi-core"
+    },
+    {
+      "key": "createScheduledTask",
+      "channel": "pi-gui:create-scheduled-task",
+      "type": "request",
+      "rpc": "pi-gui:create-scheduled-task",
+      "owner": "pi-core"
+    },
+    {
+      "key": "updateScheduledTask",
+      "channel": "pi-gui:update-scheduled-task",
+      "type": "request",
+      "rpc": "pi-gui:update-scheduled-task",
+      "owner": "pi-core"
+    },
+    {
+      "key": "deleteScheduledTask",
+      "channel": "pi-gui:delete-scheduled-task",
+      "type": "request",
+      "rpc": "pi-gui:delete-scheduled-task",
+      "owner": "pi-core"
+    },
+    {
+      "key": "beginScheduledTaskInterview",
+      "channel": "pi-gui:begin-scheduled-task-interview",
+      "type": "request",
+      "rpc": "pi-gui:begin-scheduled-task-interview",
+      "owner": "pi-core"
+    },
+    {
+      "key": "cancelCurrentRun",
+      "channel": "pi-gui:cancel-current-run",
+      "type": "request",
+      "rpc": "pi-gui:cancel-current-run",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setActiveView",
+      "channel": "pi-gui:set-active-view",
+      "type": "request",
+      "rpc": "pi-gui:set-active-view",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setSidebarCollapsed",
+      "channel": "pi-gui:set-sidebar-collapsed",
+      "type": "request",
+      "rpc": "pi-gui:set-sidebar-collapsed",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setThreadGrouping",
+      "channel": "pi-gui:set-thread-grouping",
+      "type": "request",
+      "rpc": "pi-gui:set-thread-grouping",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setWorkspaceCollapsed",
+      "channel": "pi-gui:set-workspace-collapsed",
+      "type": "request",
+      "rpc": "pi-gui:set-workspace-collapsed",
+      "owner": "pi-core"
+    },
+    {
+      "key": "refreshRuntime",
+      "channel": "pi-gui:refresh-runtime",
+      "type": "request",
+      "rpc": "pi-gui:refresh-runtime",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setModelSettingsScopeMode",
+      "channel": "pi-gui:set-model-settings-scope-mode",
+      "type": "request",
+      "rpc": "pi-gui:set-model-settings-scope-mode",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setDefaultModel",
+      "channel": "pi-gui:set-default-model",
+      "type": "request",
+      "rpc": "pi-gui:set-default-model",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setDefaultThinkingLevel",
+      "channel": "pi-gui:set-default-thinking-level",
+      "type": "request",
+      "rpc": "pi-gui:set-default-thinking-level",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setSessionModel",
+      "channel": "pi-gui:set-session-model",
+      "type": "request",
+      "rpc": "pi-gui:set-session-model",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setSessionThinkingLevel",
+      "channel": "pi-gui:set-session-thinking-level",
+      "type": "request",
+      "rpc": "pi-gui:set-session-thinking-level",
+      "owner": "pi-core"
+    },
+    {
+      "key": "loginProvider",
+      "channel": "pi-gui:login-provider",
+      "type": "request",
+      "rpc": "pi-gui:login-provider",
+      "owner": "pi-core"
+    },
+    {
+      "key": "logoutProvider",
+      "channel": "pi-gui:logout-provider",
+      "type": "request",
+      "rpc": "pi-gui:logout-provider",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setProviderApiKey",
+      "channel": "pi-gui:set-provider-api-key",
+      "type": "request",
+      "rpc": "pi-gui:set-provider-api-key",
+      "owner": "pi-core"
+    },
+    {
+      "key": "listCustomProviders",
+      "channel": "pi-gui:list-custom-providers",
+      "type": "request",
+      "rpc": "pi-gui:list-custom-providers",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setCustomProvider",
+      "channel": "pi-gui:set-custom-provider",
+      "type": "request",
+      "rpc": "pi-gui:set-custom-provider",
+      "owner": "pi-core"
+    },
+    {
+      "key": "deleteCustomProvider",
+      "channel": "pi-gui:delete-custom-provider",
+      "type": "request",
+      "rpc": "pi-gui:delete-custom-provider",
+      "owner": "pi-core"
+    },
+    {
+      "key": "probeCustomProviderModels",
+      "channel": "pi-gui:probe-custom-provider-models",
+      "type": "request",
+      "rpc": "pi-gui:probe-custom-provider-models",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setEnableSkillCommands",
+      "channel": "pi-gui:set-enable-skill-commands",
+      "type": "request",
+      "rpc": "pi-gui:set-enable-skill-commands",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setScopedModelPatterns",
+      "channel": "pi-gui:set-scoped-model-patterns",
+      "type": "request",
+      "rpc": "pi-gui:set-scoped-model-patterns",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setSkillEnabled",
+      "channel": "pi-gui:set-skill-enabled",
+      "type": "request",
+      "rpc": "pi-gui:set-skill-enabled",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setExtensionEnabled",
+      "channel": "pi-gui:set-extension-enabled",
+      "type": "request",
+      "rpc": "pi-gui:set-extension-enabled",
+      "owner": "pi-core"
+    },
+    {
+      "key": "listMcpServers",
+      "channel": "pi-gui:list-mcp-servers",
+      "type": "request",
+      "rpc": "pi-gui:list-mcp-servers",
+      "owner": "pi-core"
+    },
+    {
+      "key": "addMcpServer",
+      "channel": "pi-gui:add-mcp-server",
+      "type": "request",
+      "rpc": "pi-gui:add-mcp-server",
+      "owner": "pi-core"
+    },
+    {
+      "key": "removeMcpServer",
+      "channel": "pi-gui:remove-mcp-server",
+      "type": "request",
+      "rpc": "pi-gui:remove-mcp-server",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setMcpServerEnabled",
+      "channel": "pi-gui:set-mcp-server-enabled",
+      "type": "request",
+      "rpc": "pi-gui:set-mcp-server-enabled",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setCodemodeAlwaysOn",
+      "channel": "pi-gui:set-codemode-always-on",
+      "type": "request",
+      "rpc": "pi-gui:set-codemode-always-on",
+      "owner": "pi-core"
+    },
+    {
+      "key": "respondToHostUiRequest",
+      "channel": "pi-gui:respond-to-host-ui-request",
+      "type": "request",
+      "rpc": "pi-gui:respond-to-host-ui-request",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setNotificationPreferences",
+      "channel": "pi-gui:set-notification-preferences",
+      "type": "request",
+      "rpc": "pi-gui:set-notification-preferences",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setIntegratedTerminalShell",
+      "channel": "pi-gui:set-integrated-terminal-shell",
+      "type": "request",
+      "rpc": "pi-gui:set-integrated-terminal-shell",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setEnableTransparency",
+      "channel": "pi-gui:set-enable-transparency",
+      "type": "request",
+      "rpc": "pi-gui:set-enable-transparency",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalEnsurePanel",
+      "channel": "pi-gui:terminal-ensure-panel",
+      "type": "request",
+      "rpc": "pi-gui:terminal-ensure-panel",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalCreateSession",
+      "channel": "pi-gui:terminal-create-session",
+      "type": "request",
+      "rpc": "pi-gui:terminal-create-session",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalSetActiveSession",
+      "channel": "pi-gui:terminal-set-active-session",
+      "type": "request",
+      "rpc": "pi-gui:terminal-set-active-session",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalWrite",
+      "channel": "pi-gui:terminal-write",
+      "type": "request",
+      "rpc": "pi-gui:terminal-write",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalResize",
+      "channel": "pi-gui:terminal-resize",
+      "type": "request",
+      "rpc": "pi-gui:terminal-resize",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalRestartSession",
+      "channel": "pi-gui:terminal-restart-session",
+      "type": "request",
+      "rpc": "pi-gui:terminal-restart-session",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalCloseSession",
+      "channel": "pi-gui:terminal-close-session",
+      "type": "request",
+      "rpc": "pi-gui:terminal-close-session",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalSetTitle",
+      "channel": "pi-gui:terminal-set-title",
+      "type": "request",
+      "rpc": "pi-gui:terminal-set-title",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalSetFocused",
+      "channel": "pi-gui:terminal-set-focused",
+      "type": "notification",
+      "rpc": "pi-gui:terminal-set-focused",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "sidePanelSetFocused",
+      "channel": "pi-gui:side-panel-set-focused",
+      "type": "notification",
+      "rpc": "pi-gui:side-panel-set-focused",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalData",
+      "channel": "pi-gui:terminal-data",
+      "type": "event",
+      "rpc": "pi-gui:terminal-data",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalExit",
+      "channel": "pi-gui:terminal-exit",
+      "type": "event",
+      "rpc": "pi-gui:terminal-exit",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "terminalError",
+      "channel": "pi-gui:terminal-error",
+      "type": "event",
+      "rpc": "pi-gui:terminal-error",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "getNotificationPermissionStatus",
+      "channel": "pi-gui:get-notification-permission-status",
+      "type": "request",
+      "rpc": "pi-gui:get-notification-permission-status",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "requestNotificationPermission",
+      "channel": "pi-gui:request-notification-permission",
+      "type": "request",
+      "rpc": "pi-gui:request-notification-permission",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "openSystemNotificationSettings",
+      "channel": "pi-gui:open-system-notification-settings",
+      "type": "request",
+      "rpc": "pi-gui:open-system-notification-settings",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "notificationPermissionStatusChanged",
+      "channel": "pi-gui:notification-permission-status-changed",
+      "type": "event",
+      "rpc": "pi-gui:notification-permission-status-changed",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "pickComposerAttachments",
+      "channel": "pi-gui:pick-composer-attachments",
+      "type": "request",
+      "rpc": "pi-gui:pick-composer-attachments",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "readClipboardImage",
+      "channel": "pi-gui:read-clipboard-image",
+      "type": "request",
+      "rpc": "pi-gui:read-clipboard-image",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "addComposerAttachments",
+      "channel": "pi-gui:add-composer-attachments",
+      "type": "request",
+      "rpc": "pi-gui:add-composer-attachments",
+      "owner": "pi-core"
+    },
+    {
+      "key": "removeComposerAttachment",
+      "channel": "pi-gui:remove-composer-attachment",
+      "type": "request",
+      "rpc": "pi-gui:remove-composer-attachment",
+      "owner": "pi-core"
+    },
+    {
+      "key": "editQueuedComposerMessage",
+      "channel": "pi-gui:edit-queued-composer-message",
+      "type": "request",
+      "rpc": "pi-gui:edit-queued-composer-message",
+      "owner": "pi-core"
+    },
+    {
+      "key": "cancelQueuedComposerEdit",
+      "channel": "pi-gui:cancel-queued-composer-edit",
+      "type": "request",
+      "rpc": "pi-gui:cancel-queued-composer-edit",
+      "owner": "pi-core"
+    },
+    {
+      "key": "removeQueuedComposerMessage",
+      "channel": "pi-gui:remove-queued-composer-message",
+      "type": "request",
+      "rpc": "pi-gui:remove-queued-composer-message",
+      "owner": "pi-core"
+    },
+    {
+      "key": "steerQueuedComposerMessage",
+      "channel": "pi-gui:steer-queued-composer-message",
+      "type": "request",
+      "rpc": "pi-gui:steer-queued-composer-message",
+      "owner": "pi-core"
+    },
+    {
+      "key": "persistComposerDraft",
+      "channel": "pi-gui:persist-composer-draft",
+      "type": "request",
+      "rpc": "pi-gui:persist-composer-draft",
+      "owner": "pi-core"
+    },
+    {
+      "key": "updateComposerDraft",
+      "channel": "pi-gui:update-composer-draft",
+      "type": "request",
+      "rpc": "pi-gui:update-composer-draft",
+      "owner": "pi-core"
+    },
+    {
+      "key": "flushPendingComposerDraft",
+      "channel": "pi-gui:flush-pending-composer-draft",
+      "type": "event",
+      "rpc": "pi-gui:flush-pending-composer-draft",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "pendingComposerDraftFlushed",
+      "channel": "pi-gui:pending-composer-draft-flushed",
+      "type": "request",
+      "rpc": "pi-gui:pending-composer-draft-flushed",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "submitComposer",
+      "channel": "pi-gui:submit-composer",
+      "type": "request",
+      "rpc": "pi-gui:submit-composer",
+      "owner": "pi-core"
+    },
+    {
+      "key": "getSessionTree",
+      "channel": "pi-gui:get-session-tree",
+      "type": "request",
+      "rpc": "pi-gui:get-session-tree",
+      "owner": "pi-core"
+    },
+    {
+      "key": "navigateSessionTree",
+      "channel": "pi-gui:navigate-session-tree",
+      "type": "request",
+      "rpc": "pi-gui:navigate-session-tree",
+      "owner": "pi-core"
+    },
+    {
+      "key": "toggleWindowMaximize",
+      "channel": "pi-gui:toggle-window-maximize",
+      "type": "request",
+      "rpc": "pi-gui:toggle-window-maximize",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "minimizeWindow",
+      "channel": "pi-gui:minimize-window",
+      "type": "notification",
+      "rpc": "pi-gui:minimize-window",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "closeWindow",
+      "channel": "pi-gui:close-window",
+      "type": "notification",
+      "rpc": "pi-gui:close-window",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "listWorkspaceFiles",
+      "channel": "pi-gui:list-workspace-files",
+      "type": "request",
+      "rpc": "pi-gui:list-workspace-files",
+      "owner": "pi-core"
+    },
+    {
+      "key": "readWorkspaceFile",
+      "channel": "pi-gui:read-workspace-file",
+      "type": "request",
+      "rpc": "pi-gui:read-workspace-file",
+      "owner": "pi-core"
+    },
+    {
+      "key": "revealWorkspaceFile",
+      "channel": "pi-gui:reveal-workspace-file",
+      "type": "request",
+      "rpc": "pi-gui:reveal-workspace-file",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "getChangedFiles",
+      "channel": "pi-gui:get-changed-files",
+      "type": "request",
+      "rpc": "pi-gui:get-changed-files",
+      "owner": "pi-core"
+    },
+    {
+      "key": "getFileDiff",
+      "channel": "pi-gui:get-file-diff",
+      "type": "request",
+      "rpc": "pi-gui:get-file-diff",
+      "owner": "pi-core"
+    },
+    {
+      "key": "stageFile",
+      "channel": "pi-gui:stage-file",
+      "type": "request",
+      "rpc": "pi-gui:stage-file",
+      "owner": "pi-core"
+    },
+    {
+      "key": "getTurnChanges",
+      "channel": "pi-gui:get-turn-changes",
+      "type": "request",
+      "rpc": "pi-gui:get-turn-changes",
+      "owner": "pi-core"
+    },
+    {
+      "key": "getReview",
+      "channel": "pi-gui:get-review",
+      "type": "request",
+      "rpc": "pi-gui:get-review",
+      "owner": "pi-core"
+    },
+    {
+      "key": "getReviewFile",
+      "channel": "pi-gui:get-review-file",
+      "type": "request",
+      "rpc": "pi-gui:get-review-file",
+      "owner": "pi-core"
+    },
+    {
+      "key": "setReviewFileReviewed",
+      "channel": "pi-gui:set-review-file-reviewed",
+      "type": "request",
+      "rpc": "pi-gui:set-review-file-reviewed",
+      "owner": "pi-core"
+    },
+    {
+      "key": "changeReviewFileStage",
+      "channel": "pi-gui:change-review-file-stage",
+      "type": "request",
+      "rpc": "pi-gui:change-review-file-stage",
+      "owner": "pi-core"
+    },
+    {
+      "key": "getThemeMode",
+      "channel": "pi-gui:get-theme-mode",
+      "type": "request",
+      "rpc": "pi-gui:get-theme-mode",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "getResolvedTheme",
+      "channel": "pi-gui:get-resolved-theme",
+      "type": "request",
+      "rpc": "pi-gui:get-resolved-theme",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "setThemeMode",
+      "channel": "pi-gui:set-theme-mode",
+      "type": "request",
+      "rpc": "pi-gui:set-theme-mode",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "setThemePresetId",
+      "channel": "pi-gui:set-theme-preset-id",
+      "type": "request",
+      "rpc": "pi-gui:set-theme-preset-id",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "themeChanged",
+      "channel": "pi-gui:theme-changed",
+      "type": "event",
+      "rpc": "pi-gui:theme-changed",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "windowFocused",
+      "channel": "pi-gui:window-focused",
+      "type": "event",
+      "rpc": "pi-gui:window-focused",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "ping",
+      "channel": "app:ping",
+      "type": "request",
+      "rpc": "app:ping",
+      "owner": "pi-core"
+    },
+    {
+      "key": "openExternal",
+      "channel": "app:open-external",
+      "type": "request",
+      "rpc": "app:open-external",
+      "owner": "tauri-shell"
+    },
+    {
+      "key": "relaunchApplication",
+      "channel": "pi-gui:relaunch-application",
+      "type": "request",
+      "rpc": "pi-gui:relaunch-application",
+      "owner": "tauri-shell"
+    }
+  ]
+}
