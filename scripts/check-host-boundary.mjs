@@ -22,7 +22,7 @@ export function checkHostBoundary(root) {
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, desktop);
   const pending = [
     ...ts.sys.readDirectory(path.join(desktop, "electron"), [".ts", ".mts", ".tsx"]),
-    ...["catalogs", "session-driver", "pi-sdk-driver", "extension-ui"].flatMap((name) =>
+    ...["catalogs", "pi-core", "session-driver", "pi-sdk-driver", "extension-ui"].flatMap((name) =>
       ts.sys.readDirectory(path.join(root, "packages", name, "src"), [".ts", ".mts"]),
     ),
   ];
@@ -39,8 +39,17 @@ export function checkHostBoundary(root) {
       ts.ScriptTarget.Latest,
       true,
     );
+    const relativeFile = path.relative(root, file).replaceAll(path.sep, "/");
+    const isPiCore = relativeFile.startsWith("packages/pi-core/");
     function inspect(expression) {
       if (!expression || !ts.isStringLiteralLike(expression)) return;
+      if (isPiCore && (expression.text === "electron" || expression.text.startsWith("electron/"))) {
+        const { line } = source.getLineAndCharacterOfPosition(expression.getStart(source));
+        failures.push(
+          `${path.relative(root, file)}:${line + 1}: pi-core cannot depend on Electron; keep the core process free of Electron imports.`,
+        );
+        return;
+      }
       const resolved = ts.resolveModuleName(
         expression.text,
         file,

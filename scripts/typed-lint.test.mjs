@@ -24,6 +24,7 @@ const paths = [
   "apps/desktop/scripts/capture-showcase.mts",
   "apps/website/app/page.tsx",
   "packages/catalogs/src/index.ts",
+  "packages/pi-core/src/index.ts",
   "packages/pi-sdk-driver/src/index.ts",
   "packages/catalogs/test/atomic-write.test.mts",
   "packages/pi-sdk-driver/test/session-schema.test.mts",
@@ -185,8 +186,8 @@ test("a new workspace cannot silently receive only syntax lint", async () => {
   writeFileSync(
     configPath,
     readFileSync(configPath, "utf8").replace(
-      '...["catalogs", "pi-sdk-driver", "session-driver", "extension-ui"]',
-      '...["catalogs", "pi-sdk-driver", "session-driver", "extension-ui", "new-feature"]',
+      '...["catalogs", "pi-core", "pi-sdk-driver", "session-driver", "extension-ui"]',
+      '...["catalogs", "pi-core", "pi-sdk-driver", "session-driver", "extension-ui", "new-feature"]',
     ),
   );
   mkdirSync(path.join(registeredWorkspace, "src"));
