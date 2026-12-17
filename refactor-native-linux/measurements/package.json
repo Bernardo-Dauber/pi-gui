@@ -1,0 +1,65 @@
+{
+  "harness": "scripts/perf/measure-app.mjs",
+  "scenario": "package",
+  "measuredAt": "2026-12-17T18:18:23.119Z",
+  "machine": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.12.115+",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 4,
+    "memTotalKiB": 16387312,
+    "harnessNode": "v22.24.0",
+    "display": ":1",
+    "wayland": null,
+    "desktop": null,
+    "sessionType": null,
+    "xvfb": false,
+    "dri": false
+  },
+  "launch": null,
+  "runs": 1,
+  "okRuns": 1,
+  "summary": {
+    "appImageBytes": {
+      "median": 158454470,
+      "min": 158454470,
+      "max": 158454470,
+      "n": 1
+    },
+    "debBytes": {
+      "median": 119878056,
+      "min": 119878056,
+      "max": 119878056,
+      "n": 1
+    },
+    "unpackedDuBytes": {
+      "median": 501993647,
+      "min": 501993647,
+      "max": 501993647,
+      "n": 1
+    }
+  },
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "command": "pnpm --filter @pi-gui/desktop package:linux",
+      "appImageBytes": 158454470,
+      "debBytes": 119878056,
+      "unpackedDuBytes": 501993647,
+      "appImage": {
+        "path": "apps/desktop/release/pi-gui-1.0.1-x86_64.AppImage",
+        "bytes": 158454470
+      },
+      "deb": {
+        "path": "apps/desktop/release/pi-gui_1.0.1_amd64.deb",
+        "bytes": 119878056
+      },
+      "unpacked": {
+        "path": "apps/desktop/release/linux-unpacked",
+        "duBytes": 501993647,
+        "duHuman": "480M"
+      }
+    }
+  ]
+}

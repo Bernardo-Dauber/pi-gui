@@ -1,0 +1,554 @@
+{
+  "harness": "scripts/perf/measure-app.mjs",
+  "scenario": "idle",
+  "measuredAt": "2026-12-17T18:07:55.872Z",
+  "machine": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.12.115+",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 4,
+    "memTotalKiB": 16387312,
+    "harnessNode": "v22.24.0",
+    "display": ":1",
+    "wayland": null,
+    "desktop": null,
+    "sessionType": null,
+    "xvfb": false,
+    "dri": false,
+    "electron": "37.10.3",
+    "chrome": "138.0.7204.251",
+    "electronNode": "22.21.1"
+  },
+  "launch": {
+    "chromeArgs": ["--disable-gpu"],
+    "testMode": null,
+    "userDataEnv": "PI_APP_USER_DATA_DIR",
+    "agentDirEnv": "PI_CODING_AGENT_DIR",
+    "isolated": true,
+    "sampling": {
+      "sampleMs": 2000,
+      "pssEveryMs": 10000,
+      "cdpDuringWindow": 0
+    }
+  },
+  "runs": 5,
+  "okRuns": 5,
+  "summary": {
+    "startupMs": {
+      "median": 1290,
+      "min": 1250,
+      "max": 1350,
+      "n": 5
+    },
+    "pssHeadlineKiB": {
+      "median": 359206,
+      "min": 357833,
+      "max": 359772,
+      "n": 5
+    },
+    "pssMaxKiB": {
+      "median": 361989,
+      "min": 360801,
+      "max": 362391,
+      "n": 5
+    },
+    "cpuPercentOfOneCore": {
+      "median": 0.06665000416562526,
+      "min": 0.06664556223862443,
+      "max": 0.09997667210984104,
+      "n": 5
+    },
+    "cpuPercentOfMachine": {
+      "median": 0.016662501041406316,
+      "min": 0.016661390559656108,
+      "max": 0.02499416802746026,
+      "n": 5
+    },
+    "voluntaryCtxtSwitches": {
+      "median": 79,
+      "min": 78,
+      "max": 83,
+      "n": 5
+    },
+    "voluntaryPerSec": {
+      "median": 1.3162937167802455,
+      "min": 1.2995884636531765,
+      "max": 1.383010630852801,
+      "n": 5
+    },
+    "samplerBusyPercentOfOneCore": {
+      "median": 0.13346491993932813,
+      "min": 0.12436902274414578,
+      "max": 0.1440335976941053,
+      "n": 5
+    },
+    "harnessCpuPercentOfOneCore": {
+      "median": 0.2665822489544977,
+      "min": 0.23327501457968844,
+      "max": 0.3332389156405685,
+      "n": 5
+    }
+  },
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "startupMs": 1270,
+      "playwrightConnectMs": 1275,
+      "uiReadySignal": "window.piApp plus a shell node (composer, sidebar-toggle, new-thread-logo, or empty-state)",
+      "electron": "37.10.3",
+      "chrome": "138.0.7204.251",
+      "electronNode": "22.21.1",
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "cdpCommandsDuringWindow": 0,
+      "pssHeadlineKiB": 359206,
+      "wallMs": 60017,
+      "pssKiB": 359206,
+      "pssMinKiB": 359198,
+      "pssMaxKiB": 361989,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 5,
+      "cpuSeconds": 0.05,
+      "cpuPercentOfOneCore": 0.08330972891014213,
+      "cpuPercentOfMachine": 0.020827432227535532,
+      "voluntaryCtxtSwitches": 79,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 1.3162937167802455,
+      "processCountMedian": 7,
+      "processes": [
+        {
+          "pid": 7966,
+          "ppid": 7861,
+          "comm": "electron",
+          "pssKiB": 154278,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 231044
+        },
+        {
+          "pid": 8011,
+          "ppid": 7966,
+          "comm": "electron",
+          "pssKiB": 28861,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 78160
+        },
+        {
+          "pid": 7970,
+          "ppid": 7966,
+          "comm": "electron",
+          "pssKiB": 11621,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53964
+        },
+        {
+          "pid": 7972,
+          "ppid": 7970,
+          "comm": "electron",
+          "pssKiB": 3996,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 13492
+        },
+        {
+          "pid": 8035,
+          "ppid": 7972,
+          "comm": "electron",
+          "pssKiB": 112553,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 166564
+        },
+        {
+          "pid": 7969,
+          "ppid": 7966,
+          "comm": "electron",
+          "pssKiB": 13795,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53928
+        },
+        {
+          "pid": 7996,
+          "ppid": 7969,
+          "comm": "electron",
+          "pssKiB": 34102,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 73040
+        }
+      ],
+      "samplerBusyMs": 80.1,
+      "samplerBusyPercentOfOneCore": 0.13346491993932813,
+      "harnessCpuPercentOfOneCore": 0.3332389156405685,
+      "sampleError": null
+    },
+    {
+      "index": 1,
+      "ok": true,
+      "startupMs": 1250,
+      "playwrightConnectMs": 1254,
+      "uiReadySignal": "window.piApp plus a shell node (composer, sidebar-toggle, new-thread-logo, or empty-state)",
+      "electron": "37.10.3",
+      "chrome": "138.0.7204.251",
+      "electronNode": "22.21.1",
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "cdpCommandsDuringWindow": 0,
+      "pssHeadlineKiB": 359283,
+      "wallMs": 60019,
+      "pssKiB": 359283,
+      "pssMinKiB": 359275,
+      "pssMaxKiB": 362346,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 4,
+      "cpuSeconds": 0.04,
+      "cpuPercentOfOneCore": 0.06664556223862443,
+      "cpuPercentOfMachine": 0.016661390559656108,
+      "voluntaryCtxtSwitches": 78,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 1.2995884636531765,
+      "processCountMedian": 7,
+      "processes": [
+        {
+          "pid": 8076,
+          "ppid": 7861,
+          "comm": "electron",
+          "pssKiB": 154570,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 230892
+        },
+        {
+          "pid": 8116,
+          "ppid": 8076,
+          "comm": "electron",
+          "pssKiB": 28934,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 78260
+        },
+        {
+          "pid": 8080,
+          "ppid": 8076,
+          "comm": "electron",
+          "pssKiB": 11659,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 54120
+        },
+        {
+          "pid": 8082,
+          "ppid": 8080,
+          "comm": "electron",
+          "pssKiB": 4010,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 13576
+        },
+        {
+          "pid": 8147,
+          "ppid": 8082,
+          "comm": "electron",
+          "pssKiB": 112663,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 166088
+        },
+        {
+          "pid": 8079,
+          "ppid": 8076,
+          "comm": "electron",
+          "pssKiB": 13711,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 54044
+        },
+        {
+          "pid": 8106,
+          "ppid": 8079,
+          "comm": "electron",
+          "pssKiB": 33736,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 72744
+        }
+      ],
+      "samplerBusyMs": 86.45,
+      "samplerBusyPercentOfOneCore": 0.1440335976941053,
+      "harnessCpuPercentOfOneCore": 0.2665822489544977,
+      "sampleError": null
+    },
+    {
+      "index": 2,
+      "ok": true,
+      "startupMs": 1299,
+      "playwrightConnectMs": 1300,
+      "uiReadySignal": "window.piApp plus a shell node (composer, sidebar-toggle, new-thread-logo, or empty-state)",
+      "electron": "37.10.3",
+      "chrome": "138.0.7204.251",
+      "electronNode": "22.21.1",
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "cdpCommandsDuringWindow": 0,
+      "pssHeadlineKiB": 359772,
+      "wallMs": 60014,
+      "pssKiB": 359772,
+      "pssMinKiB": 359767,
+      "pssMaxKiB": 362391,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 6,
+      "cpuSeconds": 0.06,
+      "cpuPercentOfOneCore": 0.09997667210984104,
+      "cpuPercentOfMachine": 0.02499416802746026,
+      "voluntaryCtxtSwitches": 83,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 1.383010630852801,
+      "processCountMedian": 7,
+      "processes": [
+        {
+          "pid": 8171,
+          "ppid": 7861,
+          "comm": "electron",
+          "pssKiB": 155637,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 231660
+        },
+        {
+          "pid": 8216,
+          "ppid": 8171,
+          "comm": "electron",
+          "pssKiB": 29484,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 78932
+        },
+        {
+          "pid": 8175,
+          "ppid": 8171,
+          "comm": "electron",
+          "pssKiB": 11509,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53756
+        },
+        {
+          "pid": 8177,
+          "ppid": 8175,
+          "comm": "electron",
+          "pssKiB": 3967,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 13500
+        },
+        {
+          "pid": 8242,
+          "ppid": 8177,
+          "comm": "electron",
+          "pssKiB": 112740,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 166364
+        },
+        {
+          "pid": 8174,
+          "ppid": 8171,
+          "comm": "electron",
+          "pssKiB": 13236,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53688
+        },
+        {
+          "pid": 8201,
+          "ppid": 8174,
+          "comm": "electron",
+          "pssKiB": 33199,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 72484
+        }
+      ],
+      "samplerBusyMs": 77.37,
+      "samplerBusyPercentOfOneCore": 0.1289129803046637,
+      "harnessCpuPercentOfOneCore": 0.2666044589595761,
+      "sampleError": null
+    },
+    {
+      "index": 3,
+      "ok": true,
+      "startupMs": 1290,
+      "playwrightConnectMs": 1292,
+      "uiReadySignal": "window.piApp plus a shell node (composer, sidebar-toggle, new-thread-logo, or empty-state)",
+      "electron": "37.10.3",
+      "chrome": "138.0.7204.251",
+      "electronNode": "22.21.1",
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "cdpCommandsDuringWindow": 0,
+      "pssHeadlineKiB": 357833,
+      "wallMs": 60015,
+      "pssKiB": 357833,
+      "pssMinKiB": 357821,
+      "pssMaxKiB": 360801,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 4,
+      "cpuSeconds": 0.04,
+      "cpuPercentOfOneCore": 0.06665000416562526,
+      "cpuPercentOfMachine": 0.016662501041406316,
+      "voluntaryCtxtSwitches": 79,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 1.316337582271099,
+      "processCountMedian": 7,
+      "processes": [
+        {
+          "pid": 8264,
+          "ppid": 7861,
+          "comm": "electron",
+          "pssKiB": 154259,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 231552
+        },
+        {
+          "pid": 8310,
+          "ppid": 8264,
+          "comm": "electron",
+          "pssKiB": 29593,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 79048
+        },
+        {
+          "pid": 8268,
+          "ppid": 8264,
+          "comm": "electron",
+          "pssKiB": 11134,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 52276
+        },
+        {
+          "pid": 8270,
+          "ppid": 8268,
+          "comm": "electron",
+          "pssKiB": 3964,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 13428
+        },
+        {
+          "pid": 8332,
+          "ppid": 8270,
+          "comm": "electron",
+          "pssKiB": 112638,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 167572
+        },
+        {
+          "pid": 8267,
+          "ppid": 8264,
+          "comm": "electron",
+          "pssKiB": 12908,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 52460
+        },
+        {
+          "pid": 8294,
+          "ppid": 8267,
+          "comm": "electron",
+          "pssKiB": 33337,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 73100
+        }
+      ],
+      "samplerBusyMs": 74.64,
+      "samplerBusyPercentOfOneCore": 0.12436902274414578,
+      "harnessCpuPercentOfOneCore": 0.23327501457968844,
+      "sampleError": null
+    },
+    {
+      "index": 4,
+      "ok": true,
+      "startupMs": 1350,
+      "playwrightConnectMs": 1349,
+      "uiReadySignal": "window.piApp plus a shell node (composer, sidebar-toggle, new-thread-logo, or empty-state)",
+      "electron": "37.10.3",
+      "chrome": "138.0.7204.251",
+      "electronNode": "22.21.1",
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "cdpCommandsDuringWindow": 0,
+      "pssHeadlineKiB": 358624,
+      "wallMs": 60017,
+      "pssKiB": 358624,
+      "pssMinKiB": 358607,
+      "pssMaxKiB": 361629,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 4,
+      "cpuSeconds": 0.04,
+      "cpuPercentOfOneCore": 0.0666477831281137,
+      "cpuPercentOfMachine": 0.016661945782028426,
+      "voluntaryCtxtSwitches": 79,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 1.3162937167802455,
+      "processCountMedian": 7,
+      "processes": [
+        {
+          "pid": 8356,
+          "ppid": 7861,
+          "comm": "electron",
+          "pssKiB": 153967,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 230976
+        },
+        {
+          "pid": 8395,
+          "ppid": 8356,
+          "comm": "electron",
+          "pssKiB": 29112,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 78700
+        },
+        {
+          "pid": 8360,
+          "ppid": 8356,
+          "comm": "electron",
+          "pssKiB": 11719,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53864
+        },
+        {
+          "pid": 8362,
+          "ppid": 8360,
+          "comm": "electron",
+          "pssKiB": 4020,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 13532
+        },
+        {
+          "pid": 8424,
+          "ppid": 8362,
+          "comm": "electron",
+          "pssKiB": 112592,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 166724
+        },
+        {
+          "pid": 8359,
+          "ppid": 8356,
+          "comm": "electron",
+          "pssKiB": 13389,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53588
+        },
+        {
+          "pid": 8385,
+          "ppid": 8359,
+          "comm": "electron",
+          "pssKiB": 33825,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 73052
+        }
+      ],
+      "samplerBusyMs": 81.21,
+      "samplerBusyPercentOfOneCore": 0.13531432094251045,
+      "harnessCpuPercentOfOneCore": 0.24992918673042633,
+      "sampleError": null
+    }
+  ]
+}
