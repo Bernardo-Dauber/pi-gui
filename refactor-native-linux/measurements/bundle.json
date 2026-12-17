@@ -1,0 +1,75 @@
+{
+  "harness": "scripts/perf/measure-app.mjs",
+  "scenario": "bundle",
+  "measuredAt": "2026-12-17T18:12:04.311Z",
+  "machine": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.12.115+",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 4,
+    "memTotalKiB": 16387312,
+    "harnessNode": "v22.24.0",
+    "display": ":1",
+    "wayland": null,
+    "desktop": null,
+    "sessionType": null,
+    "xvfb": false,
+    "dri": false
+  },
+  "launch": null,
+  "runs": 1,
+  "okRuns": 1,
+  "summary": {
+    "rendererJsGzipBytes": {
+      "median": 855731,
+      "min": 855731,
+      "max": 855731,
+      "n": 1
+    },
+    "rendererJsBytes": {
+      "median": 4165358,
+      "min": 4165358,
+      "max": 4165358,
+      "n": 1
+    },
+    "rendererCssGzipBytes": {
+      "median": 30146,
+      "min": 30146,
+      "max": 30146,
+      "n": 1
+    }
+  },
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "gzipLevel": 9,
+      "rendererJsBytes": 4165358,
+      "rendererJsGzipBytes": 855731,
+      "rendererCssGzipBytes": 30146,
+      "entryJs": {
+        "name": "index-BGTpT61U.js",
+        "bytes": 3542910,
+        "gzipBytes": 625534
+      },
+      "assets": [
+        {
+          "name": "index-BGTpT61U.js",
+          "bytes": 3542910,
+          "gzipBytes": 625534
+        },
+        {
+          "name": "wasm-DDgzZJey.js",
+          "bytes": 622448,
+          "gzipBytes": 230197
+        },
+        {
+          "name": "index-r2q868NQ.css",
+          "bytes": 176105,
+          "gzipBytes": 30146
+        }
+      ],
+      "pssHeadlineKiB": null
+    }
+  ]
+}
