@@ -82,3 +82,27 @@ test("package source cannot reach the desktop host", () => {
     /Package source cannot depend on app implementation/,
   );
 });
+
+for (const source of [
+  'import { app } from "electron";',
+  'import type { BrowserWindow } from "electron";',
+  'void import("electron");',
+  'const electron = require("electron");',
+  'import "electron/main";',
+]) {
+  test(`pi-core rejects Electron dependency ${source}`, () => {
+    assert.match(
+      fixture("export {};", { "packages/pi-core/src/index.ts": source })[0],
+      /pi-core cannot depend on Electron/,
+    );
+  });
+}
+
+test("pi-core accepts Node socket APIs", () => {
+  assert.deepEqual(
+    fixture("export {};", {
+      "packages/pi-core/src/index.ts": 'import net from "node:net"; export const value = net;',
+    }),
+    [],
+  );
+});

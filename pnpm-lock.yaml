@@ -383,6 +383,8 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
 
+  packages/pi-core: {}
+
   packages/pi-sdk-driver:
     dependencies:
       '@earendil-works/pi-coding-agent':
