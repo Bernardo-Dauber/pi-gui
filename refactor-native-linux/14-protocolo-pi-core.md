@@ -212,6 +212,15 @@ Os saves em si (`persistComposerDraft`/`updateComposerDraft`) continuam sendo re
 
 `getPathForFile` é um método de `PiDesktopApi`, mas **não** é uma chave de `desktopIpc` e por isso não entra no mapa de 136 canais. No Electron ele usa `webUtils.getPathForFile(file)` no preload. Na casca Tauri, o caminho do arquivo chega pelo evento nativo de arrastar-e-soltar/seletor da casca e é resolvido localmente, sem JSON-RPC e sem expor `File` pelo contrato; a UI recebe o caminho como string. Arquivos nunca são serializados em JSON-RPC.
 
+### Extension views: documento e assets do iframe
+
+As extension views vivem em iframes opacos servidos pelo esquema `pi-extension://<connectionId>/`. Além dos canais de controle dos 136 canais de `desktopIpc`, o `pi-core` expõe dois métodos JSON-RPC internos de leitura, usados pela casca para montar o documento e entregar os assets do build da extensão sem expor o sistema de arquivos:
+
+- `pi-gui:get-extension-view-document` (`request`, dono `pi-core`): recebe `{ "connectionId": "..." }` e devolve `{ connectionId, frameUrl, mimeType, content, contentSecurityPolicy }`. O `content` é o documento HTML inicial do iframe com o nonce do script inline e o `<meta http-equiv="Content-Security-Policy">`; `contentSecurityPolicy` repete a política efetiva (`sandbox allow-scripts`, `connect-src 'none'`, sem `allow-same-origin`) para a casca aplicar também como cabeçalho. Só a conexão viva e pertencente ao mesmo cliente que a abriu pode ler o documento.
+- `pi-gui:get-extension-view-asset` (`request`, dono `pi-core`): recebe `{ "connectionId": "...", "path": "desktop.js" }` (ou `_host/frame-bridge.js` para assets do host previamente permitidos) e devolve `{ connectionId, path, mimeType, bytes, content? }`, com `bytes` em base64 e `content` em UTF-8 quando o tipo é textual. O caminho é decodificado e confinado ao `dist` validado da extensão: travessia (`..`, `%2e%2e`, `%5c`), caminhos absolutos, NUL e symlinks para fora do build são rejeitados; o dono da conexão também é revalidado antes da leitura.
+
+Esses dois métodos são transporte interno do iframe (não fazem parte dos 136 canais de `desktopIpc` nem da tabela de `protocol-map.json`); a UI continua usando `openExtensionView`, `sendExtensionViewMessage` e `closeExtensionView`.
+
 ### Pushes: `stateChanged`, `selectedTranscriptChanged`, `appCommand`, `terminalData`, `terminalExit`, `terminalError`
 
 - `stateChanged` (event, pi-core): estado projetado por janela. Substitui snapshots intermediários; `runtimeByWorkspace` é omitido quando não mudou desde o último push àquela conexão/janela (seção 5). A primeira publicação, reload ou reconexão envia o estado completo.

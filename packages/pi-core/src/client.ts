@@ -1,11 +1,35 @@
 import type { WorktreeCatalogSnapshot } from "@pi-gui/catalogs";
 import net from "node:net";
+import type { SessionRef } from "@pi-gui/session-driver/types";
 import type {
   CreateWorktreeInput,
   DesktopAppState,
+  ForkThreadInput,
   RemoveWorktreeInput,
+  SendChildThreadFollowUpInput,
+  SessionExtensionUiUpdate,
+  SetChildSupervisionLoopInput,
+  StartThreadInput,
   WorkspaceRecord,
 } from "./contracts/desktop-state.js";
+import type {
+  ExtensionActionEffect,
+  ExtensionActionRequest,
+} from "./contracts/extension-actions.js";
+import type {
+  DesktopExtensionViewInfo,
+  ExtensionViewAssetResult,
+  ExtensionViewCatalogChange,
+  ExtensionViewConnection,
+  ExtensionViewDocumentResult,
+  ExtensionViewMessage,
+  ExtensionViewOpenFile,
+  OpenExtensionViewInput,
+} from "./contracts/extension-views.js";
+import type {
+  CreateScheduledTaskInput,
+  UpdateScheduledTaskInput,
+} from "./contracts/scheduled-tasks.js";
 import type {
   ChangeReviewFileStageInput,
   ChangeReviewFileStageResult,
@@ -190,6 +214,24 @@ export class PiCoreClient {
 
   onTerminalError(listener: MethodNotificationListener<TerminalErrorEvent>): () => void {
     return this.onNotification("pi-gui:terminal-error", listener);
+  }
+
+  onExtensionViewMessage(listener: MethodNotificationListener<ExtensionViewMessage>): () => void {
+    return this.onNotification("pi-gui:extension-view-message", listener);
+  }
+
+  onExtensionViewCatalogChanged(
+    listener: MethodNotificationListener<ExtensionViewCatalogChange>,
+  ): () => void {
+    return this.onNotification("pi-gui:extension-view-catalog-changed", listener);
+  }
+
+  onExtensionUiChanged(listener: MethodNotificationListener<SessionExtensionUiUpdate>): () => void {
+    return this.onNotification("pi-gui:extension-ui-changed", listener);
+  }
+
+  onExtensionViewOpenFile(listener: MethodNotificationListener<ExtensionViewOpenFile>): () => void {
+    return this.onNotification("pi-gui:extension-view-open-file", listener);
   }
 
   async hello(protocolVersion = PROTOCOL_VERSION): Promise<HelloResult> {
@@ -435,6 +477,95 @@ export class PiCoreClient {
     await this.setTerminalTitle(terminalId, title);
   }
 
+  async setExtensionEnabled(
+    workspaceId: string,
+    filePath: string,
+    enabled: boolean,
+  ): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:set-extension-enabled", {
+      workspaceId,
+      filePath,
+      enabled,
+    })) as DesktopAppState;
+  }
+
+  async createScheduledTask(input: CreateScheduledTaskInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:create-scheduled-task", { input })) as DesktopAppState;
+  }
+
+  async updateScheduledTask(id: string, patch: UpdateScheduledTaskInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:update-scheduled-task", { id, patch })) as DesktopAppState;
+  }
+
+  async deleteScheduledTask(id: string): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:delete-scheduled-task", { id })) as DesktopAppState;
+  }
+
+  async beginScheduledTaskInterview(): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:begin-scheduled-task-interview")) as DesktopAppState;
+  }
+
+  async startThread(input: StartThreadInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:start-thread", input)) as DesktopAppState;
+  }
+
+  async forkThread(input: ForkThreadInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:fork-thread", input)) as DesktopAppState;
+  }
+
+  async sendChildThreadFollowUp(input: SendChildThreadFollowUpInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:send-child-thread-follow-up", {
+      input,
+    })) as DesktopAppState;
+  }
+
+  async setChildSupervisionLoop(input: SetChildSupervisionLoopInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:set-child-supervision-loop", {
+      input,
+    })) as DesktopAppState;
+  }
+
+  async listExtensionViews(target: SessionRef): Promise<readonly DesktopExtensionViewInfo[]> {
+    return (await this.request("pi-gui:list-extension-views", {
+      target,
+    })) as readonly DesktopExtensionViewInfo[];
+  }
+
+  async openExtensionView(input: OpenExtensionViewInput): Promise<ExtensionViewConnection> {
+    return (await this.request("pi-gui:open-extension-view", input)) as ExtensionViewConnection;
+  }
+
+  async sendExtensionViewMessage(input: ExtensionViewMessage): Promise<void> {
+    await this.request("pi-gui:send-extension-view-message", input);
+  }
+
+  async closeExtensionView(connectionId: string): Promise<void> {
+    await this.request("pi-gui:close-extension-view", { connectionId });
+  }
+
+  async runExtensionAction(request: ExtensionActionRequest): Promise<ExtensionActionEffect | null> {
+    return (await this.request(
+      "pi-gui:run-extension-action",
+      request,
+    )) as ExtensionActionEffect | null;
+  }
+
+  async getExtensionViewDocument(connectionId: string): Promise<ExtensionViewDocumentResult> {
+    return (await this.request("pi-gui:get-extension-view-document", {
+      connectionId,
+    })) as ExtensionViewDocumentResult;
+  }
+
+  async getExtensionViewAsset(
+    connectionId: string,
+    assetPath: string,
+  ): Promise<ExtensionViewAssetResult> {
+    return (await this.request("pi-gui:get-extension-view-asset", {
+      connectionId,
+      path: assetPath,
+    })) as ExtensionViewAssetResult;
+  }
+
   async close(): Promise<void> {
     if (this.closed || this.socket.destroyed) return;
     this.closed = true;
@@ -555,6 +686,22 @@ function canonicalNotificationMethod(method: string): string {
     case "terminal_error":
     case "pi-gui:terminal-error":
       return "pi-gui:terminal-error";
+    case "extensionViewMessage":
+    case "extension-view-message":
+    case "pi-gui:extension-view-message":
+      return "pi-gui:extension-view-message";
+    case "extensionViewCatalogChanged":
+    case "extension-view-catalog-changed":
+    case "pi-gui:extension-view-catalog-changed":
+      return "pi-gui:extension-view-catalog-changed";
+    case "extensionUiChanged":
+    case "extension-ui-changed":
+    case "pi-gui:extension-ui-changed":
+      return "pi-gui:extension-ui-changed";
+    case "extensionViewOpenFile":
+    case "extension-view-open-file":
+    case "pi-gui:extension-view-open-file":
+      return "pi-gui:extension-view-open-file";
     default:
       return method;
   }

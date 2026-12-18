@@ -39,3 +39,44 @@ export type {
 } from "./contracts/terminal.js";
 export { TERMINAL_REPLAY_BUFFER_LENGTH, appendTerminalReplay } from "./contracts/terminal-model.js";
 export type { TerminalReplayUpdate } from "./contracts/terminal-model.js";
+export {
+  DesktopExtensionViewOwner,
+  DESKTOP_EXTENSION_SCHEME,
+} from "./domain/extensions/extension-view-owner.js";
+export type {
+  DesktopExtensionConnectionContext,
+  DesktopExtensionHostAsset,
+  DesktopExtensionRuntimeInput,
+  DesktopExtensionViewOwnerOptions,
+} from "./domain/extensions/extension-view-owner.js";
+export { extensionFrameDocument } from "./domain/extensions/extension-frame-document.js";
+export { runExtensionAction } from "./domain/extensions/app-operations.js";
+export type { AppOperation, AppOperationHost } from "./domain/extensions/app-operations.js";
+export { performExtensionViewHostAction } from "./domain/extensions/extension-view-actions.js";
+export type { ExtensionViewHostActionHost } from "./domain/extensions/extension-view-actions.js";
+export {
+  isPathWithin,
+  resolveDesktopExtensionAsset,
+  validateDesktopExtensionFrontend,
+  validateDesktopExtensionIdentity,
+  validateDesktopExtensionSource,
+} from "./domain/extensions/extension-view-source.js";
+export type {
+  DesktopExtensionSourceIdentity,
+  LoadedDesktopExtensionSource,
+  ValidatedDesktopExtensionSource,
+} from "./domain/extensions/extension-view-source.js";
+export type {
+  ExtensionActionEffect,
+  ExtensionActionRequest,
+} from "./contracts/extension-actions.js";
+export type {
+  DesktopExtensionViewInfo,
+  ExtensionViewAssetResult,
+  ExtensionViewCatalogChange,
+  ExtensionViewConnection,
+  ExtensionViewDocumentResult,
+  ExtensionViewMessage,
+  ExtensionViewOpenFile,
+  OpenExtensionViewInput,
+} from "./contracts/extension-views.js";

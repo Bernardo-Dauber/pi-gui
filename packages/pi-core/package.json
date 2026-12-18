@@ -43,7 +43,9 @@
     "test": "tsc -p tsconfig.json && node --test \"test/**/*.test.mts\""
   },
   "dependencies": {
+    "@earendil-works/chord": "^1.0.0",
     "@pi-gui/catalogs": "workspace:*",
+    "@pi-gui/extension-ui": "workspace:*",
     "@pi-gui/pi-sdk-driver": "workspace:*",
     "@pi-gui/session-driver": "workspace:*",
     "ignore": "7.0.8",
