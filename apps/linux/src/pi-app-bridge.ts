@@ -640,7 +640,9 @@ export function createPiAppBridge(): PiDesktopApi {
         console.error("[piApp] closeWindow failed", error);
       });
     },
-    openExternal: async () => {},
+    openExternal: async (url: string) => {
+      await invokeCommand<void>("open_external", { url });
+    },
     getThemeMode: async () => themeMode,
     getResolvedTheme: async () => resolvedTheme(),
     setThemeMode: async (mode: "system" | "light" | "dark") => {

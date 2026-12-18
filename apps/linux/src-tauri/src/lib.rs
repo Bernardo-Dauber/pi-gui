@@ -1,8 +1,12 @@
 mod close_handshake;
+mod extension_protocol;
+mod external_links;
+mod navigation_guard;
 mod pi_core;
 mod rpc;
 
 use close_handshake::{CloseHandshake, DRAFT_FLUSH_TIMEOUT, QUIT_FLUSH_TIMEOUT};
+use navigation_guard::NavigationGuard;
 use pi_core::{PiCoreSupervisor, SupervisorConfig};
 use rpc::{HelloInfo, PiCoreRpcClient, PROTOCOL_VERSION};
 use serde::Serialize;
@@ -11,7 +15,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{Emitter, Manager, RunEvent};
+use tauri::webview::NewWindowResponse;
+use tauri::{Emitter, Manager, RunEvent, WebviewWindowBuilder};
 
 const EVENT_FLUSH_PENDING_COMPOSER_DRAFT: &str = "pi-gui:flush-pending-composer-draft";
 const EVENT_WINDOW_MAXIMIZED_CHANGED: &str = "pi-gui:window-maximized-changed";
@@ -108,6 +113,11 @@ fn relaunch_application(app: tauri::AppHandle) {
     app.restart();
 }
 
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    external_links::open_external_url(&url)
+}
+
 fn shutdown_pi_core(state: &AppState) {
     match state.supervisor.lock() {
         Ok(mut supervisor) => {
@@ -128,6 +138,26 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .register_asynchronous_uri_scheme_protocol(
+            extension_protocol::SCHEME,
+            |ctx, request, responder| {
+                let client = ctx
+                    .app_handle()
+                    .try_state::<AppState>()
+                    .map(|state| state.client.clone());
+                tauri::async_runtime::spawn_blocking(move || {
+                    let response = extension_protocol::handle_request(&request, |method, params| {
+                        match client.as_ref() {
+                            Some(client) => client.request(method, Some(params)),
+                            None => Err(rpc::RpcError::Protocol(
+                                "pi-core is not ready".to_string(),
+                            )),
+                        }
+                    });
+                    responder.respond(response);
+                });
+            },
+        )
         .setup(|app| {
             let config = SupervisorConfig::from_env().map_err(std::io::Error::other)?;
             let socket_path = config.socket_path.clone();
@@ -154,6 +184,40 @@ pub fn run() {
                 close_handshake: Arc::new(CloseHandshake::new()),
                 window_maximized: AtomicBool::new(false),
             });
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == "main")
+                .cloned()
+                .ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "main window configuration is missing",
+                    )
+                })?;
+            let mut navigation_guard = NavigationGuard::default();
+            if let Some(dev_url) = app.config().build.dev_url.as_ref() {
+                navigation_guard.allow_app_url(dev_url);
+            }
+            let navigation_guard_for_window = navigation_guard.clone();
+            let navigation_guard_for_popup = navigation_guard;
+            WebviewWindowBuilder::from_config(app.handle(), &window_config)
+                .map_err(std::io::Error::other)?
+                .on_navigation(move |url| navigation_guard_for_window.allows(url))
+                .on_new_window(move |url, _features| {
+                    if matches!(url.scheme(), "http" | "https")
+                        && !navigation_guard_for_popup.is_app_origin(&url)
+                    {
+                        if let Err(error) = external_links::open_external_url(url.as_str()) {
+                            eprintln!("[pi-gui-linux] failed to open popup URL: {error}");
+                        }
+                    }
+                    NewWindowResponse::Deny
+                })
+                .build()
+                .map_err(std::io::Error::other)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -162,7 +226,8 @@ pub fn run() {
             pi_core_notify,
             pending_composer_draft_flushed,
             app_info,
-            relaunch_application
+            relaunch_application,
+            open_external
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Linux shell");

@@ -57,6 +57,7 @@ import {
   type TerminalEventSink,
 } from "./domain/terminal/terminal-service.js";
 import { WorkbenchRequests } from "./domain/workbench/workbench-requests.js";
+import { openExternalUrl } from "./open-external.js";
 import {
   CORE_VERSION,
   JSON_RPC_ERRORS,
@@ -2082,7 +2083,7 @@ export async function startPiCoreServer(
   await prepareSocketPath(socketPath, secureExistingDirectory);
 
   const hostAssets = options.extensionHostAssets ?? (await loadDefaultExtensionHostAssets());
-  const openExternal = options.openExternal ?? (async () => {});
+  const openExternal = options.openExternal ?? ((url: string) => openExternalUrl(url, { env }));
   const connectionsByClientId = new Map<number, ClientConnection>();
   const connections = new Set<ClientConnection>();
   let store: PiCoreStore;

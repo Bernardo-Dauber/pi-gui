@@ -31,11 +31,13 @@ async function launchServer(
   dataDir: string,
   socketPath: string,
   agentDir: string,
+  openExternal?: (url: string) => Promise<void>,
 ): Promise<{ readonly server: PiCoreServer; readonly client: PiCoreClient }> {
   const server = await startPiCoreServer({
     socketPath,
     dataDir,
     agentDir,
+    ...(openExternal ? { openExternal } : {}),
     env: {
       ...process.env,
       PI_APP_USER_DATA_DIR: dataDir,
@@ -396,7 +398,10 @@ export default function escapeCheck(pi: any): void {
     );
 
     const socketPath = path.join(dir, "pi-core.sock");
-    const { server, client } = await launchServer(dataDir, socketPath, agentDir);
+    const openedLinks: string[] = [];
+    const { server, client } = await launchServer(dataDir, socketPath, agentDir, async (url) => {
+      openedLinks.push(url);
+    });
     const catalogEvents: ExtensionViewCatalogChange[] = [];
     const viewMessages: ExtensionViewMessage[] = [];
     const openFiles: ExtensionViewOpenFile[] = [];
@@ -433,6 +438,14 @@ export default function escapeCheck(pi: any): void {
         "extension catalog event",
       );
       assert.ok(catalog.views.length >= 2);
+
+      const siblingState = (await client.request("pi-gui:create-session", {
+        workspaceId,
+        title: "Sibling thread",
+      })) as DesktopAppState;
+      const siblingSessionId = siblingState.selectedSessionId;
+      assert.notEqual(siblingSessionId, sessionId);
+      await client.request("pi-gui:select-session", { target });
 
       const testRuns = readyViews.find((view) => view.id === "test-runs");
       assert.ok(testRuns);
@@ -545,6 +558,83 @@ export default function escapeCheck(pi: any): void {
         "extension view open-file event",
       );
       assert.equal(openedFile.line, 2);
+
+      interface HostActionResult {
+        readonly type: string;
+        readonly requestId?: string;
+        readonly ok?: boolean;
+        readonly error?: string;
+      }
+      const sendHostAction = async (
+        requestId: string,
+        action: unknown,
+      ): Promise<HostActionResult> => {
+        await client.sendExtensionViewMessage({
+          connectionId: opened.connectionId,
+          message: { type: "host-action", requestId, action },
+        });
+        const event = await waitFor(
+          () =>
+            viewMessages.find(
+              (message) =>
+                message.connectionId === opened.connectionId &&
+                message.message.type === "host-action-result" &&
+                message.message.requestId === requestId,
+            ),
+          `host action ${requestId}`,
+        );
+        const result = event.message as HostActionResult;
+        assert.equal(result.type, "host-action-result");
+        return result;
+      };
+
+      const openLinkResult = await sendHostAction("task07-open-url", {
+        type: "openUrl",
+        url: "https://github.com/example/repo/pull/42",
+      });
+      assert.equal(openLinkResult.ok, true);
+      assert.deepEqual(openedLinks, ["https://github.com/example/repo/pull/42"]);
+      const plainLinkResult = await sendHostAction("task07-open-plain-url", {
+        type: "openUrl",
+        url: "http://example.com/",
+      });
+      assert.equal(plainLinkResult.ok, false);
+      assert.match(plainLinkResult.error ?? "", /only open https links/);
+      assert.deepEqual(openedLinks, ["https://github.com/example/repo/pull/42"]);
+
+      const openThreadResult = await sendHostAction("task07-open-thread", {
+        type: "openThread",
+        sessionId: siblingSessionId,
+      });
+      assert.equal(openThreadResult.ok, true);
+      await waitForAsync(async () => {
+        const state = await server.store.getState();
+        return state.selectedSessionId === siblingSessionId;
+      }, "openThread to select the sibling session");
+      await client.request("pi-gui:select-session", { target });
+      await waitForAsync(async () => {
+        const state = await server.store.getState();
+        return state.selectedSessionId === sessionId;
+      }, "return to the extension task");
+
+      const prepareDraftResult = await sendHostAction("task07-prepare-draft", {
+        type: "prepareTaskDraft",
+        title: "Prepared extension draft",
+        prompt: "Inspect the extension findings.",
+        files: [{ path: "src/example.ts", line: 1 }],
+      });
+      assert.equal(prepareDraftResult.ok, true);
+      const preparedState = await waitForAsync(async () => {
+        const state = await server.store.getState();
+        return state.selectedSessionId !== sessionId &&
+          state.composerDraft === "Inspect the extension findings.\n\nFiles:\n- src/example.ts:1"
+          ? state
+          : undefined;
+      }, "prepareTaskDraft to create and seed a task");
+      const preparedTitle = preparedState.workspaces
+        .flatMap((workspace) => workspace.sessions)
+        .find((session) => session.id === preparedState.selectedSessionId)?.title;
+      assert.equal(preparedTitle, "Prepared extension draft");
 
       await server.store.emitTestSessionEvent({
         type: "hostUiRequest",
