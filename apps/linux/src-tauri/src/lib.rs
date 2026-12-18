@@ -1,9 +1,19 @@
+mod clipboard;
 mod close_handshake;
 mod extension_protocol;
 mod external_links;
 mod navigation_guard;
+mod dialogs;
+mod editors;
+mod files;
+mod image_protocol;
+mod notifications;
+mod path_augment;
 mod pi_core;
 mod rpc;
+mod theme;
+mod updater;
+mod util;
 
 use close_handshake::{CloseHandshake, DRAFT_FLUSH_TIMEOUT, QUIT_FLUSH_TIMEOUT};
 use navigation_guard::NavigationGuard;
@@ -29,6 +39,9 @@ struct AppState {
     socket_path: PathBuf,
     close_handshake: Arc<CloseHandshake>,
     window_maximized: AtomicBool,
+    theme: Arc<theme::ThemeManager>,
+    editors: Arc<editors::EditorService>,
+    notifications: Arc<notifications::NotificationManager>,
 }
 
 #[derive(Debug, Serialize)]
@@ -109,7 +122,8 @@ fn app_info(app: tauri::AppHandle) -> AppInfo {
 }
 
 #[tauri::command]
-fn relaunch_application(app: tauri::AppHandle) {
+fn relaunch_application(app: tauri::AppHandle, state: tauri::State<'_, AppState>) {
+    shutdown_pi_core(&state);
     app.restart();
 }
 
@@ -130,6 +144,9 @@ fn shutdown_pi_core(state: &AppState) {
 }
 
 pub fn run() {
+    path_augment::apply_path_augmentation();
+    let protocol_client: Arc<Mutex<Option<Arc<PiCoreRpcClient>>>> = Arc::new(Mutex::new(None));
+    let protocol_client_for_handler = protocol_client.clone();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -158,14 +175,36 @@ pub fn run() {
                 });
             },
         )
-        .setup(|app| {
+        .register_asynchronous_uri_scheme_protocol(
+            image_protocol::SCHEME,
+            move |_context, request, responder| {
+                let client = protocol_client_for_handler
+                    .lock()
+                    .ok()
+                    .and_then(|guard| guard.clone());
+                let uri = request.uri().to_string();
+                std::thread::spawn(move || {
+                    let response = image_protocol::handle_request(&uri, client.as_deref());
+                    responder.respond(response);
+                });
+            },
+        )
+        .setup(move |app| {
             let config = SupervisorConfig::from_env().map_err(std::io::Error::other)?;
             let socket_path = config.socket_path.clone();
             let supervisor = PiCoreSupervisor::start(config).map_err(std::io::Error::other)?;
             let app_handle = app.handle().clone();
+            let notification_manager = Arc::new(notifications::NotificationManager::new());
+            let notifications_for_rpc = notification_manager.clone();
+            let app_handle_for_rpc = app_handle.clone();
             let client = Arc::new(
                 PiCoreRpcClient::connect_with_notifications(&socket_path, move |method, params| {
-                    if let Err(error) = app_handle.emit(&method, params) {
+                    notifications_for_rpc.handle_pi_core_event(
+                        &app_handle_for_rpc,
+                        &method,
+                        &params,
+                    );
+                    if let Err(error) = app_handle_for_rpc.emit(&method, params) {
                         eprintln!(
                             "[pi-gui-linux] failed to forward pi-core event {method}: {error}"
                         );
@@ -176,6 +215,44 @@ pub fn run() {
             let hello = client
                 .hello(PROTOCOL_VERSION)
                 .map_err(std::io::Error::other)?;
+            if let Ok(mut slot) = protocol_client.lock() {
+                *slot = Some(client.clone());
+            }
+            let initial_state = client.request("getState", None).unwrap_or(Value::Null);
+            notification_manager.set_initial_state(initial_state.clone());
+            notification_manager.start(&app_handle, client.clone());
+
+            let theme_manager = Arc::new(theme::ThemeManager::from_initial_state(&initial_state));
+            if let Some(window) = app.get_webview_window("main") {
+                if let Ok(window_theme) = window.theme() {
+                    match window_theme {
+                        tauri::Theme::Dark => {
+                            theme_manager.set_system_theme("dark");
+                        }
+                        tauri::Theme::Light => {
+                            theme_manager.set_system_theme("light");
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            theme_manager.start_monitor(app_handle.clone());
+
+            let editor_service = Arc::new(editors::EditorService::new());
+
+            let current_version = app.package_info().version.to_string();
+            let notifications_for_updates = notification_manager.clone();
+            let _update_stop = updater::init_update_checker(
+                current_version,
+                Arc::new(move |current, latest, release_url| {
+                    notifications_for_updates.notify_release_available(
+                        &current,
+                        &latest,
+                        &release_url,
+                    );
+                }),
+            );
+
             app.manage(AppState {
                 supervisor: Mutex::new(supervisor),
                 client,
@@ -183,6 +260,9 @@ pub fn run() {
                 socket_path,
                 close_handshake: Arc::new(CloseHandshake::new()),
                 window_maximized: AtomicBool::new(false),
+                theme: theme_manager,
+                editors: editor_service,
+                notifications: notification_manager,
             });
             let window_config = app
                 .config()
@@ -227,7 +307,26 @@ pub fn run() {
             pending_composer_draft_flushed,
             app_info,
             relaunch_application,
-            open_external
+            open_external,
+            clipboard::read_clipboard_image,
+            dialogs::pick_workspace,
+            dialogs::pick_composer_attachments,
+            editors::list_editors,
+            editors::set_preferred_editor,
+            editors::open_workspace_in_editor,
+            editors::open_in_editor,
+            editors::open_file_in_editor,
+            files::open_external_url,
+            files::reveal_path,
+            files::open_workspace_in_finder,
+            files::reveal_workspace_file,
+            notifications::get_notification_permission_status,
+            notifications::request_notification_permission,
+            notifications::open_system_notification_settings,
+            theme::get_theme_mode,
+            theme::get_resolved_theme,
+            theme::set_theme_mode,
+            updater::check_for_update_command
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Linux shell");
@@ -280,6 +379,15 @@ pub fn run() {
         }
         RunEvent::WindowEvent {
             label,
+            event: tauri::WindowEvent::ThemeChanged(theme),
+            ..
+        } if label == "main" => {
+            if let Some(state) = app_handle.try_state::<AppState>() {
+                state.theme.on_window_theme(app_handle, theme);
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
             event: tauri::WindowEvent::Resized(_),
             ..
         } if label == "main" => {
@@ -295,6 +403,7 @@ pub fn run() {
         }
         RunEvent::ExitRequested { .. } | RunEvent::Exit => {
             if let Some(state) = app_handle.try_state::<AppState>() {
+                state.theme.shutdown();
                 shutdown_pi_core(&state);
             }
         }

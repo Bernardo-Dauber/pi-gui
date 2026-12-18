@@ -1180,6 +1180,16 @@ async function dispatch(
       const view = viewFromParams(params);
       return view ? store.getStateForView(view) : store.getState();
     }
+    case "getToolOutputImage": {
+      const url = readStringValue(params, ["url", "src"], "url");
+      const response = store.transcriptImageResponse(url);
+      if (response.status !== 200) {
+        throw new RpcFailure(-32004, "Image not found");
+      }
+      const mimeType = response.headers.get("content-type") ?? "application/octet-stream";
+      const bytes = Buffer.from(await response.arrayBuffer());
+      return { mimeType, data: bytes.toString("base64") };
+    }
     case "getTranscript": {
       const nested = params.target ?? params.sessionRef ?? params.session ?? params.ref;
       const workspaceId = params.workspaceId;
@@ -2154,6 +2164,18 @@ export async function startPiCoreServer(
     openExternal,
   };
   await store.initialize();
+  const notificationSessionEvents = new Set([
+    "runCompleted",
+    "runFailed",
+    "hostUiRequest",
+    "sessionClosed",
+  ]);
+  const unsubscribeSessionEvents = store.subscribeToSessionEvents((event) => {
+    if (!notificationSessionEvents.has(event.type)) return;
+    for (const connection of connections) {
+      connection.pushEvent("pi-gui:session-event", event);
+    }
+  });
   const workbench = new WorkbenchRequests(store);
   const terminalService = new TerminalService({
     getWorkspacePath: (workspaceId) => store.getWorkspacePath(workspaceId),
@@ -2254,6 +2276,7 @@ export async function startPiCoreServer(
       closed = true;
       terminalService.dispose();
       unsubscribeExtensionCatalog();
+      unsubscribeSessionEvents();
       connections.clear();
       connectionsByClientId.clear();
       extensionRuntime.pendingActions.clear();
