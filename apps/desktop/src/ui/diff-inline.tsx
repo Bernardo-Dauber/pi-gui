@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { HighlightedLine } from "./highlighted-line";
-import { MAX_HIGHLIGHTED_LINES } from "./syntax-highlight";
+import { canHighlightLineCount } from "./syntax-highlight";
 
 interface DiffLine {
   readonly type: "added" | "removed" | "context" | "header" | "unmodified";
@@ -19,7 +19,7 @@ export function InlineDiff({
   readonly unmodifiedGaps?: boolean;
 }) {
   const lines = useMemo(() => parseDiff(diff, unmodifiedGaps), [diff, unmodifiedGaps]);
-  const highlightActive = language !== undefined && lines.length <= MAX_HIGHLIGHTED_LINES;
+  const highlightActive = language !== undefined && canHighlightLineCount(lines.length);
 
   if (lines.length === 0) {
     return null;

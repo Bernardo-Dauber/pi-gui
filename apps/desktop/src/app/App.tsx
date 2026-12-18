@@ -24,6 +24,7 @@ import { ComposerPanel } from "../features/conversation/composer-panel";
 import { DiffPanel } from "../features/workbench/diff-panel";
 import type { DiffPanelFileRequest } from "../features/workbench/diff-panel-types";
 import { FileWorkbench } from "../features/workbench/file-workbench";
+import { LazyTerminalPanel } from "../features/workbench/lazy-terminal-panel";
 import { useWorkbench } from "../features/workbench/use-workbench";
 import {
   ExtensionViewPanel,
@@ -63,7 +64,6 @@ import { SidebarToggleButton } from "../features/threads/sidebar-toggle-button";
 import { OpenInEditorButton } from "../features/threads/open-in-editor-button";
 import { useOpenInEditor } from "../features/threads/hooks/use-open-in-editor";
 import { Topbar } from "./topbar";
-import { TerminalPanel } from "../features/workbench/terminal-panel";
 import { ConversationTimeline } from "../features/conversation/conversation-timeline";
 import { ScheduledTasksView } from "../features/scheduled-tasks/scheduled-tasks-view";
 import {
@@ -1406,7 +1406,7 @@ export default function App() {
                     </p>
                   ),
                 terminal: () => (
-                  <TerminalPanel
+                  <LazyTerminalPanel
                     key={selectedSessionKey}
                     workspace={selectedWorkspace}
                     sessionId={selectedSession.id}

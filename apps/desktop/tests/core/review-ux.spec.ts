@@ -112,6 +112,65 @@ test("syntax-highlights known languages and leaves unknown extensions plain", as
   }
 });
 
+test("large diffs skip syntax highlighting and stay scrollable", async () => {
+  test.setTimeout(60_000);
+  const userDataDir = await makeUserDataDir();
+  const workspacePath = await makeWorkspace("large-diff-scroll");
+  await initGitRepo(workspacePath);
+  const filePath = join(workspacePath, "large.ts");
+  await writeFile(filePath, "");
+  await commitAllInGitRepo(workspacePath, "Baseline");
+  await writeFile(
+    filePath,
+    `${Array.from({ length: 2_000 }, (_, index) => `export const line${index} = ${index};`).join("\n")}\n`,
+  );
+  const harness = await launchDesktop(userDataDir, {
+    initialWorkspaces: [workspacePath],
+    testMode: "background",
+  });
+  try {
+    const window = await harness.firstWindow();
+    await createNamedThread(window, "Large diff scroll");
+    await selectSidePanel(window, "Review");
+    const panel = window.locator(".diff-panel");
+    const diff = panel.getByRole("region", { name: "Diff", exact: true }).locator(".diff-inline");
+    await expect(diff.locator(".diff-line--added")).toHaveCount(2_000);
+    await expect(diff).not.toHaveAttribute("data-language", /.*/);
+    await expect(diff.locator('span[style*="color"]')).toHaveCount(0);
+
+    const scroller = panel.locator(".review-panel__patches");
+    const box = (await scroller.boundingBox())!;
+    await window.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 80));
+    await window.evaluate(() => {
+      const samples: number[] = [];
+      let previous = performance.now();
+      const sample = (now: number) => {
+        samples.push(now - previous);
+        previous = now;
+        if (samples.length < 120) requestAnimationFrame(sample);
+      };
+      Object.assign(window, { largeDiffFrameSamples: samples });
+      requestAnimationFrame(sample);
+    });
+    for (let index = 0; index < 12; index += 1) await window.mouse.wheel(0, 160);
+    await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(500);
+    await expect
+      .poll(() =>
+        window.evaluate(() => (Reflect.get(window, "largeDiffFrameSamples") as number[]).length),
+      )
+      .toBeGreaterThan(30);
+    const samples = await window.evaluate(
+      () => Reflect.get(window, "largeDiffFrameSamples") as number[],
+    );
+    const maximumFrameMs = Math.max(...samples);
+    console.info(
+      `[large-diff-scroll] ${samples.length} frames; max ${maximumFrameMs.toFixed(1)} ms; ${samples.filter((sample) => sample > 32).length} over 32 ms`,
+    );
+  } finally {
+    await harness.close();
+  }
+});
+
 test("reviewed marks survive relaunch and apply only to the reviewed file revision", async () => {
   test.setTimeout(60_000);
   const {

@@ -13,10 +13,10 @@ import type {
   TerminalSize,
 } from "../../../contracts/ipc";
 import { appendTerminalReplay } from "../../../contracts/terminal-model";
-import { getActiveTheme, useActiveTheme } from "../../ui/active-theme";
-import { terminalThemeFor } from "./terminal-theme";
+import { getActiveTheme, useActiveTheme, type ActiveTheme } from "../../ui/active-theme";
+import { loadTerminalTheme, terminalThemeFor } from "./terminal-theme";
 
-interface TerminalPanelProps {
+export interface TerminalPanelProps {
   readonly workspace: WorkspaceRecord;
   readonly sessionId: string;
   readonly onHide: () => void;
@@ -31,14 +31,26 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
   const activeTerminalIdRef = useRef("");
   const mountedRef = useRef(false);
   const lastSizeRef = useRef<TerminalSize>({ cols: 80, rows: 24 });
+  const replayRef = useRef(new Map<string, { replay: string; truncated: boolean }>());
   const [panel, setPanel] = useState<TerminalPanelSnapshot | null>(null);
   const [error, setError] = useState<string>("");
   const activeTheme = useActiveTheme();
 
+  const updateTerminalTheme = useCallback((terminal: Terminal, theme: ActiveTheme) => {
+    terminal.options.theme = terminalThemeFor(theme);
+    void loadTerminalTheme(theme)
+      .then((loadedTheme) => {
+        if (terminalRef.current === terminal) terminal.options.theme = loadedTheme;
+      })
+      .catch((error: unknown) => {
+        setError(error instanceof Error ? error.message : String(error));
+      });
+  }, []);
+
   useEffect(() => {
     const terminal = terminalRef.current;
-    if (terminal) terminal.options.theme = terminalThemeFor(activeTheme);
-  }, [activeTheme]);
+    if (terminal) updateTerminalTheme(terminal, activeTheme);
+  }, [activeTheme, updateTerminalTheme]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -52,18 +64,34 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
     [panel],
   );
 
+  const applyPanelSnapshot = useCallback((nextPanel: TerminalPanelSnapshot | null) => {
+    if (nextPanel) {
+      const activeIds = new Set(nextPanel.sessions.map((session) => session.id));
+      for (const session of nextPanel.sessions) {
+        replayRef.current.set(session.id, {
+          replay: session.replay,
+          truncated: session.truncated,
+        });
+      }
+      for (const terminalId of replayRef.current.keys()) {
+        if (!activeIds.has(terminalId)) replayRef.current.delete(terminalId);
+      }
+    }
+    setPanel(nextPanel);
+  }, []);
+
   const requestPanel = useCallback(async () => {
     if (!api) {
       return;
     }
     try {
       const nextPanel = await api.ensureTerminalPanel(workspace.id, sessionId, lastSizeRef.current);
-      setPanel(nextPanel);
+      applyPanelSnapshot(nextPanel);
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [api, sessionId, workspace.id]);
+  }, [api, applyPanelSnapshot, sessionId, workspace.id]);
 
   useEffect(() => {
     setPanel(null);
@@ -78,8 +106,8 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       return;
     }
     const nextPanel = await api.createTerminalSession(workspace.id, sessionId, lastSizeRef.current);
-    setPanel(nextPanel);
-  }, [api, sessionId, workspace.id]);
+    applyPanelSnapshot(nextPanel);
+  }, [api, applyPanelSnapshot, sessionId, workspace.id]);
 
   const setActiveTerminal = useCallback(
     async (terminalId: string) => {
@@ -87,9 +115,9 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
         return;
       }
       const nextPanel = await api.setActiveTerminalSession(workspace.id, sessionId, terminalId);
-      setPanel(nextPanel);
+      applyPanelSnapshot(nextPanel);
     },
-    [api, sessionId, workspace.id],
+    [api, applyPanelSnapshot, sessionId, workspace.id],
   );
 
   const closeTerminal = useCallback(
@@ -99,15 +127,16 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       }
       const nextPanel = await api.closeTerminalSession(terminalId);
       if (nextPanel) {
-        setPanel(nextPanel);
+        applyPanelSnapshot(nextPanel);
       } else {
+        replayRef.current.delete(terminalId);
         setPanel(null);
         // Closing a shell may finish after its task or tool view was left.
         // Never let that old view close the newly selected task's Terminal tab.
         if (mountedRef.current) onHide();
       }
     },
-    [api, onHide],
+    [api, applyPanelSnapshot, onHide],
   );
 
   const restartTerminal = useCallback(async () => {
@@ -116,8 +145,8 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
     }
     const nextPanel = await api.restartTerminalSession(activeSession.id, lastSizeRef.current);
     terminalRef.current?.reset();
-    setPanel(nextPanel);
-  }, [activeSession, api]);
+    applyPanelSnapshot(nextPanel);
+  }, [activeSession, api, applyPanelSnapshot]);
 
   const fitAndResize = useCallback(() => {
     const terminal = terminalRef.current;
@@ -171,11 +200,13 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       return undefined;
     }
     const removeData = api.onTerminalData((event) => {
-      setPanel((currentPanel) =>
-        updateSession(currentPanel, event.terminalId, (session) => ({
-          ...session,
-          ...appendTerminalReplay(session.replay, event.data, session.truncated),
-        })),
+      const currentReplay = replayRef.current.get(event.terminalId) ?? {
+        replay: "",
+        truncated: false,
+      };
+      replayRef.current.set(
+        event.terminalId,
+        appendTerminalReplay(currentReplay.replay, event.data, currentReplay.truncated),
       );
       if (event.terminalId === activeTerminalIdRef.current) {
         terminalRef.current?.write(event.data);
@@ -192,11 +223,18 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       );
     });
     const removeError = api.onTerminalError((event) => {
+      const currentReplay = replayRef.current.get(event.terminalId) ?? {
+        replay: "",
+        truncated: false,
+      };
+      replayRef.current.set(
+        event.terminalId,
+        appendTerminalReplay(currentReplay.replay, `${event.message}\r\n`, currentReplay.truncated),
+      );
       setPanel((currentPanel) =>
         updateSession(currentPanel, event.terminalId, (session) => ({
           ...session,
           status: "error",
-          ...appendTerminalReplay(session.replay, `${event.message}\r\n`, session.truncated),
         })),
       );
     });
@@ -218,7 +256,8 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       allowProposedApi: true,
       convertEol: true,
       cursorBlink: true,
-      fontFamily: "Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
+      fontFamily:
+        "Menlo, Monaco, Consolas, 'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono', monospace",
       fontSize: 12,
       scrollback: 2_000,
       theme: terminalThemeFor(getActiveTheme()),
@@ -238,6 +277,7 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       if (event.type !== "keydown") {
         return true;
       }
+      const key = event.key.toLowerCase();
       if (
         getSidePanelTabCommand(api.platform, {
           meta: event.metaKey,
@@ -251,8 +291,27 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
         // Side panel tab chords switch tabs; the shell never sees them.
         return false;
       }
+      if (
+        api.platform === "linux" &&
+        event.ctrlKey &&
+        event.shiftKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        key === "c"
+      ) {
+        if (terminal.hasSelection()) {
+          const clipboard = navigator.clipboard;
+          if (clipboard) {
+            void clipboard.writeText(terminal.getSelection()).catch((error: unknown) => {
+              setError(error instanceof Error ? error.message : String(error));
+            });
+          } else {
+            setError("Clipboard access is unavailable.");
+          }
+        }
+        return false;
+      }
       const commandModifier = api.platform === "darwin" ? event.metaKey : event.ctrlKey;
-      const key = event.key.toLowerCase();
       if (commandModifier && !event.shiftKey && key === "t") {
         void createTerminal().catch((error: unknown) => {
           setError(error instanceof Error ? error.message : String(error));
@@ -297,11 +356,16 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       );
     });
     terminal.open(container);
-    if (activeSession.replay) {
-      terminal.write(activeSession.replay);
+    const replay = replayRef.current.get(activeSession.id) ?? {
+      replay: activeSession.replay,
+      truncated: activeSession.truncated,
+    };
+    if (replay.replay) {
+      terminal.write(replay.replay);
     }
     terminal.focus();
     terminalRef.current = terminal;
+    updateTerminalTheme(terminal, getActiveTheme());
     fitAddonRef.current = fitAddon;
     window.requestAnimationFrame(fitAndResize);
 
@@ -315,7 +379,7 @@ export function TerminalPanel({ workspace, sessionId, onHide }: TerminalPanelPro
       activeTerminalIdRef.current = "";
       terminal.dispose();
     };
-  }, [activeSession?.id, api, createTerminal, fitAndResize]);
+  }, [activeSession?.id, api, createTerminal, fitAndResize, updateTerminalTheme]);
 
   return (
     <section
