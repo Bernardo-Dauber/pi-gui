@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "identifier": "com.pigui.linux",
   "build": {
-    "frontendDist": "../web"
+    "frontendDist": "../dist"
   },
   "app": {
     "withGlobalTauri": true,
@@ -16,7 +16,8 @@
         "height": 640,
         "minWidth": 640,
         "minHeight": 420,
-        "resizable": true
+        "resizable": true,
+        "decorations": false
       }
     ],
     "security": {

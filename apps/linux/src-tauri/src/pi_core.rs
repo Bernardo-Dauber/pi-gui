@@ -109,6 +109,7 @@ impl SupervisorConfig {
 }
 
 pub struct PiCoreSupervisor {
+    #[allow(dead_code)]
     config: SupervisorConfig,
     child: Option<Child>,
 }
@@ -121,6 +122,16 @@ impl PiCoreSupervisor {
     pub fn start_with_timeout(
         config: SupervisorConfig,
         startup_timeout: Duration,
+    ) -> Result<Self, String> {
+        Self::start_with_env_overrides(config, startup_timeout, HashMap::new())
+    }
+
+    /// Starts pi-core with extra environment overrides while inheriting the rest of the
+    /// shell's environment, so scripted providers and test data-dir variables reach pi-core.
+    pub fn start_with_env_overrides(
+        config: SupervisorConfig,
+        startup_timeout: Duration,
+        env_overrides: HashMap<String, String>,
     ) -> Result<Self, String> {
         if !config.entry_path.is_file() {
             return Err(format!(
@@ -136,6 +147,9 @@ impl PiCoreSupervisor {
             .arg(&config.socket_path);
         if let Some(data_dir) = &config.data_dir {
             command.arg("--data-dir").arg(data_dir);
+        }
+        if !env_overrides.is_empty() {
+            command.envs(env_overrides);
         }
         command
             .stdin(Stdio::null())
@@ -202,6 +216,7 @@ impl PiCoreSupervisor {
         }
     }
 
+    #[allow(dead_code)]
     pub fn config(&self) -> &SupervisorConfig {
         &self.config
     }
@@ -211,8 +226,9 @@ impl PiCoreSupervisor {
         self.child.as_ref().map(Child::id)
     }
 
+    #[allow(dead_code)]
     pub fn hello_and_ping(&self) -> Result<(HelloInfo, bool), RpcError> {
-        let mut client = PiCoreRpcClient::connect(&self.config.socket_path)?;
+        let client = PiCoreRpcClient::connect(&self.config.socket_path)?;
         let hello = client.hello(PROTOCOL_VERSION)?;
         let pong = client.ping()?;
         if !pong {
@@ -427,6 +443,67 @@ mod tests {
             "pi-core child {pid} must not remain after shutdown"
         );
         assert!(supervisor.stop().expect("second stop is safe").is_none());
+        fs::remove_dir_all(directory).expect("remove temp directory");
+    }
+
+    #[test]
+    fn supervisor_passes_environment_to_pi_core() {
+        let directory = temp_directory("env");
+        let entry = directory.join("fake-core.js");
+        let probe_file = directory.join("env-probe.json");
+        fs::write(
+            &entry,
+            r#"
+const fs = require("node:fs");
+const net = require("node:net");
+const path = require("node:path");
+const argv = process.argv.slice(2);
+const socket = argv[argv.indexOf("--socket") + 1];
+fs.mkdirSync(path.dirname(socket), { recursive: true });
+fs.writeFileSync(process.env.ENV_PROBE_FILE, JSON.stringify({
+  marker: process.env.PI_SCRIPTED_PROVIDER_MARKER,
+  dataDir: process.env.PI_CORE_DATA_DIR,
+}));
+const server = net.createServer((connection) => connection.end());
+server.listen(socket);
+process.on("SIGTERM", () => server.close(() => process.exit(0)));
+"#,
+        )
+        .expect("write fake pi-core entry");
+        let config = SupervisorConfig {
+            node_bin: PathBuf::from("node"),
+            entry_path: entry,
+            socket_path: directory.join("run").join("pi-core.sock"),
+            data_dir: Some(directory.join("data")),
+        };
+        let mut env = HashMap::new();
+        env.insert(
+            "ENV_PROBE_FILE".to_string(),
+            probe_file.to_string_lossy().to_string(),
+        );
+        env.insert(
+            "PI_SCRIPTED_PROVIDER_MARKER".to_string(),
+            "scripted-provider".to_string(),
+        );
+        env.insert(
+            "PI_CORE_DATA_DIR".to_string(),
+            directory.join("data").to_string_lossy().to_string(),
+        );
+        let mut supervisor = PiCoreSupervisor::start_with_env_overrides(
+            config,
+            DEFAULT_STARTUP_TIMEOUT,
+            env,
+        )
+        .expect("start fake pi-core");
+        let probe = fs::read_to_string(&probe_file).expect("read env probe");
+        assert!(probe.contains("scripted-provider"), "env probe: {probe}");
+        let data_dir = directory.join("data").to_string_lossy().to_string();
+        assert!(probe.contains(&data_dir), "missing data dir: {probe}");
+        let status = supervisor
+            .stop()
+            .expect("stop fake pi-core")
+            .expect("child was running");
+        assert!(status.success());
         fs::remove_dir_all(directory).expect("remove temp directory");
     }
 

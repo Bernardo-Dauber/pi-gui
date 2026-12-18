@@ -880,6 +880,10 @@ export interface PiDesktopApi {
   setReviewFileReviewed(input: SetReviewFileReviewedInput): Promise<SetReviewFileReviewedResult>;
   changeReviewFileStage(input: ChangeReviewFileStageInput): Promise<ChangeReviewFileStageResult>;
   toggleWindowMaximize(): Promise<void>;
+  /** Whether the window is currently maximized, when the shell exposes window state. */
+  isMaximized?(): Promise<boolean>;
+  /** Reports changes to the window's maximized state, when the shell exposes window state. */
+  onMaximizedChanged?(listener: (maximized: boolean) => void): () => void;
   minimizeWindow(): void;
   closeWindow(): void;
   openExternal(url: string): Promise<void>;

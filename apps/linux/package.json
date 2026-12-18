@@ -3,12 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
-  "description": "Minimal Linux Tauri v2 shell that supervises pi-core and proves the ping path.",
+  "description": "Linux Tauri v2 shell that supervises pi-core and hosts the React desktop UI.",
   "scripts": {
-    "typecheck": "cargo check --manifest-path src-tauri/Cargo.toml",
-    "build": "cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "build:renderer": "vite build --config vite.config.mjs",
+    "dev:renderer": "vite --config vite.config.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && cargo check --manifest-path src-tauri/Cargo.toml",
+    "build": "pnpm run build:renderer && cargo build --release --manifest-path src-tauri/Cargo.toml",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "tauri:build": "cargo build --release --manifest-path src-tauri/Cargo.toml",
-    "tauri:dev": "cargo run --manifest-path src-tauri/Cargo.toml"
+    "tauri:build": "pnpm run build:renderer && cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "tauri:dev": "pnpm run build:renderer && cargo run --manifest-path src-tauri/Cargo.toml"
   }
 }
