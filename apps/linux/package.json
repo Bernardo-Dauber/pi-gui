@@ -1,0 +1,14 @@
+{
+  "name": "@pi-gui/linux",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Minimal Linux Tauri v2 shell that supervises pi-core and proves the ping path.",
+  "scripts": {
+    "typecheck": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "build": "cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "tauri:build": "cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "tauri:dev": "cargo run --manifest-path src-tauri/Cargo.toml"
+  }
+}
