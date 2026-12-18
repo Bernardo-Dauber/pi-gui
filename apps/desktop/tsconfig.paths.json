@@ -19,7 +19,12 @@
         "../../packages/session-driver/src/dev-reload-probe.ts"
       ],
       "@pi-gui/catalogs/node": ["../../packages/catalogs/src/node/index.ts"],
-      "@pi-gui/catalogs/node/atomic-write": ["../../packages/catalogs/src/node/atomic-write.ts"]
+      "@pi-gui/catalogs/node/atomic-write": ["../../packages/catalogs/src/node/atomic-write.ts"],
+      "@pi-gui/pi-core": ["../../packages/pi-core/src/index.ts"],
+      "@pi-gui/pi-core/client": ["../../packages/pi-core/src/client.ts"],
+      "@pi-gui/pi-core/contracts/*": ["../../packages/pi-core/src/contracts/*"],
+      "@pi-gui/pi-core/domain/*": ["../../packages/pi-core/src/domain/*"],
+      "@pi-gui/pi-core/persistence/*": ["../../packages/pi-core/src/persistence/*"]
     }
   }
 }
