@@ -9,7 +9,14 @@ import {
   themeTokensFor,
   type ResolvedTheme,
 } from "../../contracts/theme";
-import { highlighterReady, highlightLine, syntaxThemes } from "../../src/ui/syntax-highlight";
+import {
+  canHighlightLineCount,
+  extensionToLanguage,
+  loadHighlighter,
+  loadSyntaxThemes,
+  highlightLine,
+  MAX_HIGHLIGHTED_LINES,
+} from "../../src/ui/syntax-highlight";
 
 const variants: readonly ResolvedTheme[] = ["light", "dark"];
 const stylesDir = join(__dirname, "../../src/styles");
@@ -79,18 +86,30 @@ test("presets derive every token, so no preset can inherit another's greys", () 
 });
 
 test("each preset's surface is its syntax theme's editor background", () => {
-  for (const preset of themePresets) {
-    if (preset.id === "default") continue;
-    for (const variant of variants) {
-      const { seed, syntaxTheme } = preset.variants[variant];
-      const background = syntaxThemes[syntaxTheme].colors?.["editor.background"];
-      expect(background?.toLowerCase(), `${preset.id} ${variant}`).toBe(seed.surface);
+  return loadSyntaxThemes().then((syntaxThemes) => {
+    for (const preset of themePresets) {
+      if (preset.id === "default") continue;
+      for (const variant of variants) {
+        const { seed, syntaxTheme } = preset.variants[variant];
+        const background = syntaxThemes[syntaxTheme].colors?.["editor.background"];
+        expect(background?.toLowerCase(), `${preset.id} ${variant}`).toBe(seed.surface);
+      }
     }
-  }
+  });
+});
+
+test("syntax highlighting stays lazy and skips diffs above 500 lines", () => {
+  expect(highlightLine("const value = 1", "typescript", "github-light-default")).toBeNull();
+  expect(extensionToLanguage("src/app.ts")).toBe("typescript");
+  expect(extensionToLanguage("README.md")).toBeUndefined();
+  expect(MAX_HIGHLIGHTED_LINES).toBe(500);
+  expect(canHighlightLineCount(500)).toBe(true);
+  expect(canHighlightLineCount(501)).toBe(false);
+  expect(canHighlightLineCount(2_000)).toBe(false);
 });
 
 test("highlights code with the active preset's syntax theme", async () => {
-  await highlighterReady;
+  await loadHighlighter();
   const line = 'const preset = "gruvbox"; // seed';
   const colours = new Set<string>();
   for (const preset of themePresets) {
