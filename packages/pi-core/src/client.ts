@@ -12,6 +12,15 @@ export interface PingResult {
   pong: boolean;
 }
 
+export interface JsonRpcNotification<T = unknown> {
+  jsonrpc: "2.0";
+  method: string;
+  params?: T;
+}
+
+export type NotificationListener = (notification: JsonRpcNotification) => void;
+export type MethodNotificationListener<T = unknown> = (params: T) => void;
+
 export class JsonRpcClientError extends Error {
   readonly code: number;
   readonly data?: unknown;
@@ -37,6 +46,8 @@ export class PiCoreClient {
   private readonly writeQueue: string[] = [];
   private writing = false;
   private closed = false;
+  private readonly notificationListeners = new Set<NotificationListener>();
+  private readonly methodListeners = new Map<string, Set<MethodNotificationListener>>();
 
   static connect(socketPath: string): Promise<PiCoreClient> {
     return new Promise((resolve, reject) => {
@@ -99,6 +110,45 @@ export class PiCoreClient {
     });
   }
 
+  onNotification(listener: NotificationListener): () => void;
+  onNotification<T = unknown>(method: string, listener: MethodNotificationListener<T>): () => void;
+  onNotification<T = unknown>(
+    methodOrListener: string | NotificationListener,
+    listener?: MethodNotificationListener<T>,
+  ): () => void {
+    if (typeof methodOrListener === "function") {
+      this.notificationListeners.add(methodOrListener);
+      return () => {
+        this.notificationListeners.delete(methodOrListener);
+      };
+    }
+    if (!listener) throw new Error("Notification listener is required");
+    const method = canonicalNotificationMethod(methodOrListener);
+    let listeners = this.methodListeners.get(method);
+    if (!listeners) {
+      listeners = new Set();
+      this.methodListeners.set(method, listeners);
+    }
+    const typed = listener as MethodNotificationListener;
+    listeners.add(typed);
+    return () => {
+      listeners?.delete(typed);
+      if (listeners?.size === 0) this.methodListeners.delete(method);
+    };
+  }
+
+  on<T = unknown>(method: string, listener: MethodNotificationListener<T>): () => void {
+    return this.onNotification(method, listener);
+  }
+
+  onStateChanged<T = unknown>(listener: MethodNotificationListener<T>): () => void {
+    return this.onNotification("stateChanged", listener);
+  }
+
+  onSelectedTranscriptChanged<T = unknown>(listener: MethodNotificationListener<T>): () => void {
+    return this.onNotification("selectedTranscriptChanged", listener);
+  }
+
   async hello(protocolVersion = PROTOCOL_VERSION): Promise<HelloResult> {
     const result = await this.request("hello", { protocolVersion });
     return result as HelloResult;
@@ -144,26 +194,78 @@ export class PiCoreClient {
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return;
     const record = parsed as Record<string, unknown>;
+    if (record.jsonrpc !== "2.0") return;
     const rawId = record.id;
-    if (typeof rawId !== "number") return;
-    const pending = this.pending.get(rawId);
-    if (!pending) return;
-    this.pending.delete(rawId);
-    const rawError = record.error;
-    if (typeof rawError === "object" && rawError !== null && !Array.isArray(rawError)) {
-      const errorRecord = rawError as Record<string, unknown>;
-      const code = typeof errorRecord.code === "number" ? errorRecord.code : -32000;
-      const message =
-        typeof errorRecord.message === "string" ? errorRecord.message : "JSON-RPC error";
-      pending.reject(new JsonRpcClientError(code, message, errorRecord.data));
+    if (typeof rawId === "number" || typeof rawId === "string") {
+      const pending = this.pending.get(Number(rawId));
+      if (!pending) return;
+      this.pending.delete(Number(rawId));
+      const rawError = record.error;
+      if (typeof rawError === "object" && rawError !== null && !Array.isArray(rawError)) {
+        const errorRecord = rawError as Record<string, unknown>;
+        const code = typeof errorRecord.code === "number" ? errorRecord.code : -32000;
+        const message =
+          typeof errorRecord.message === "string" ? errorRecord.message : "JSON-RPC error";
+        pending.reject(new JsonRpcClientError(code, message, errorRecord.data));
+        return;
+      }
+      pending.resolve(record.result);
       return;
     }
-    pending.resolve(record.result);
+    if (rawId !== undefined) return;
+    if (typeof record.method !== "string") return;
+    const notification: JsonRpcNotification = {
+      jsonrpc: "2.0",
+      method: record.method,
+      ...(record.params === undefined ? {} : { params: record.params }),
+    };
+    const method = canonicalNotificationMethod(record.method);
+    for (const listener of [...this.notificationListeners]) {
+      try {
+        if (listener.length >= 2) {
+          (listener as unknown as (method: string, params: unknown) => void)(
+            record.method,
+            record.params,
+          );
+        } else {
+          listener(notification);
+        }
+      } catch {
+        // A faulty listener must not break the client read loop.
+      }
+    }
+    const listeners = this.methodListeners.get(method);
+    if (!listeners) return;
+    for (const listener of [...listeners]) {
+      try {
+        listener(record.params);
+      } catch {
+        // A faulty listener must not break the client read loop.
+      }
+    }
   }
 
   private failPending(error: Error): void {
     for (const pending of this.pending.values()) pending.reject(error);
     this.pending.clear();
+  }
+}
+
+function canonicalNotificationMethod(method: string): string {
+  switch (method) {
+    case "stateChanged":
+    case "state-changed":
+    case "state_changed":
+    case "pi-gui:state-changed":
+    case "state-changed-notification":
+      return "pi-gui:state-changed";
+    case "selectedTranscriptChanged":
+    case "selected-transcript-changed":
+    case "selected_transcript_changed":
+    case "pi-gui:selected-transcript-changed":
+      return "pi-gui:selected-transcript-changed";
+    default:
+      return method;
   }
 }
 

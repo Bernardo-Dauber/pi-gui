@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { parseSocketArgument } from "./cli-args.js";
+import { parseDataDirArgument, parseSocketArgument } from "./cli-args.js";
 import { startPiCoreServer, type PiCoreServer } from "./server.js";
 
 function errorMessage(error: unknown): string {
@@ -7,7 +7,9 @@ function errorMessage(error: unknown): string {
 }
 
 async function main(): Promise<void> {
-  const explicitSocket = parseSocketArgument(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const explicitSocket = parseSocketArgument(argv);
+  const explicitDataDir = parseDataDirArgument(argv);
   let server: PiCoreServer | undefined;
   let stopping = false;
   let signalDuringStartup = false;
@@ -34,9 +36,10 @@ async function main(): Promise<void> {
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
 
-  server = await startPiCoreServer(
-    explicitSocket === undefined ? {} : { socketPath: explicitSocket },
-  );
+  server = await startPiCoreServer({
+    ...(explicitSocket === undefined ? {} : { socketPath: explicitSocket }),
+    ...(explicitDataDir === undefined ? {} : { dataDir: explicitDataDir }),
+  });
   if (signalDuringStartup) {
     exitAfterClose(server);
     return;

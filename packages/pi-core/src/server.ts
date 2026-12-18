@@ -3,6 +3,17 @@ import { chmod, lstat, mkdir, unlink } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import {
+  type AppView,
+  type ComposerAttachment,
+  type DesktopAppState,
+  type DesktopAppViewState,
+  type SelectedTranscriptPatch,
+  type SelectedTranscriptRecord,
+  selectedTranscriptPatch,
+} from "./contracts/desktop-state.js";
+import type { StartThreadInput } from "./contracts/desktop-state.js";
+import { PiCoreStore, resolvePiCoreDataDir } from "./domain/pi-core-store.js";
+import {
   CORE_VERSION,
   JSON_RPC_ERRORS,
   MAX_MESSAGE_BYTES,
@@ -13,10 +24,16 @@ import {
 export interface StartPiCoreServerOptions {
   socketPath?: string;
   env?: NodeJS.ProcessEnv;
+  dataDir?: string;
+  initialWorkspacePaths?: readonly string[];
+  agentDir?: string;
+  store?: PiCoreStore;
 }
 
 export interface PiCoreServer {
   socketPath: string;
+  dataDir: string;
+  store: PiCoreStore;
   close(): Promise<void>;
 }
 
@@ -125,7 +142,1135 @@ function readProtocolVersion(params: unknown): number | undefined {
   return typeof value === "number" && Number.isInteger(value) ? value : undefined;
 }
 
-function handleRequest(message: Record<string, unknown>): Record<string, unknown> | undefined {
+class RpcFailure extends Error {
+  readonly code: number;
+  readonly data?: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.name = "RpcFailure";
+    this.code = code;
+    this.data = data;
+  }
+}
+
+function invalidParams(message: string): RpcFailure {
+  return new RpcFailure(JSON_RPC_ERRORS.invalidParams, message);
+}
+
+function paramsObject(params: unknown): Record<string, unknown> {
+  if (params === undefined || params === null) return {};
+  if (typeof params !== "object" || Array.isArray(params)) {
+    throw invalidParams("Params must be an object");
+  }
+  return params as Record<string, unknown>;
+}
+
+function readStringValue(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+  label: string,
+): string {
+  for (const key of keys) {
+    const value = params[key];
+    if (typeof value === "string" && value.length > 0) return value;
+  }
+  if (typeof params.value === "string" && params.value.length > 0) return params.value;
+  throw invalidParams(`${label} is required`);
+}
+
+function readOptionalString(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = params[key];
+    if (typeof value === "string") return value;
+  }
+  return typeof params.value === "string" ? params.value : undefined;
+}
+
+function readBoolean(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+  label: string,
+): boolean {
+  for (const key of keys) {
+    const value = params[key];
+    if (typeof value === "boolean") return value;
+  }
+  throw invalidParams(`${label} must be a boolean`);
+}
+
+function readStringArray(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+  label: string,
+): string[] {
+  const value = keys.map((key) => params[key]).find((entry) => entry !== undefined);
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) {
+    throw invalidParams(`${label} must be an array of strings`);
+  }
+  return value;
+}
+
+function readObject(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+  label: string,
+): Record<string, unknown> {
+  for (const key of keys) {
+    const value = params[key];
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      return value as Record<string, unknown>;
+    }
+  }
+  throw invalidParams(`${label} must be an object`);
+}
+
+function sessionTargetFromParams(
+  params: Record<string, unknown>,
+  store: PiCoreStore,
+): { workspaceId: string; sessionId: string } {
+  const nested = params.target ?? params.sessionRef ?? params.session ?? params.ref;
+  if (typeof nested === "object" && nested !== null && !Array.isArray(nested)) {
+    const record = nested as Record<string, unknown>;
+    const workspaceId = record.workspaceId ?? record.workspace;
+    const sessionId = record.sessionId ?? record.session;
+    if (typeof workspaceId === "string" && typeof sessionId === "string") {
+      return { workspaceId, sessionId };
+    }
+  }
+  const workspaceId = params.workspaceId;
+  const sessionId = params.sessionId;
+  if (typeof workspaceId === "string" && typeof sessionId === "string") {
+    return { workspaceId, sessionId };
+  }
+  const selected = store.selectedSessionRef();
+  if (selected) return selected;
+  throw invalidParams("workspaceId and sessionId are required");
+}
+
+function optionalSessionTarget(
+  params: Record<string, unknown>,
+  store: PiCoreStore,
+): { workspaceId: string; sessionId: string } | undefined {
+  try {
+    return sessionTargetFromParams(params, store);
+  } catch {
+    return undefined;
+  }
+}
+
+function viewFromParams(params: Record<string, unknown>): DesktopAppViewState | undefined {
+  const view = params.view;
+  if (typeof view === "object" && view !== null && !Array.isArray(view)) {
+    return view as DesktopAppViewState;
+  }
+  if (
+    "selectedWorkspaceId" in params ||
+    "selectedSessionId" in params ||
+    "activeView" in params ||
+    "sidebarCollapsed" in params
+  ) {
+    return params as DesktopAppViewState;
+  }
+  return undefined;
+}
+
+function attachmentsFromParams(params: Record<string, unknown>): ComposerAttachment[] | undefined {
+  const raw = params.attachments;
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) throw invalidParams("attachments must be an array");
+  return raw as ComposerAttachment[];
+}
+
+function methodFor(method: string): string {
+  const aliases: Record<string, string> = {
+    "app:ping": "ping",
+    "pi-gui:handshake": "hello",
+    hello: "hello",
+    ping: "ping",
+    "pi-gui:state-request": "getState",
+    stateRequest: "getState",
+    state: "getState",
+    getState: "getState",
+    "pi-gui:selected-transcript-request": "getTranscript",
+    selectedTranscriptRequest: "getTranscript",
+    getTranscript: "getTranscript",
+    getSelectedTranscript: "getTranscript",
+    selectedTranscript: "getTranscript",
+    "pi-gui:selected-transcript-resend": "resendTranscript",
+    selectedTranscriptResend: "resendTranscript",
+    resendSelectedTranscript: "resendTranscript",
+    "pi-gui:get-task-workbench-template": "getTaskWorkbenchTemplate",
+    getTaskWorkbenchTemplate: "getTaskWorkbenchTemplate",
+    "pi-gui:save-task-workbench-template": "saveTaskWorkbenchTemplate",
+    saveTaskWorkbenchTemplate: "saveTaskWorkbenchTemplate",
+    "pi-gui:add-workspace-path": "addWorkspace",
+    addWorkspacePath: "addWorkspace",
+    addWorkspace: "addWorkspace",
+    listWorkspaces: "listWorkspaces",
+    "list-workspaces": "listWorkspaces",
+    "pi-gui:select-workspace": "selectWorkspace",
+    selectWorkspace: "selectWorkspace",
+    "pi-gui:rename-workspace": "renameWorkspace",
+    renameWorkspace: "renameWorkspace",
+    "pi-gui:remove-workspace": "removeWorkspace",
+    removeWorkspace: "removeWorkspace",
+    "pi-gui:reorder-workspaces": "reorderWorkspaces",
+    reorderWorkspaces: "reorderWorkspaces",
+    "pi-gui:reorder-pinned-sessions": "reorderPinnedSessions",
+    reorderPinnedSessions: "reorderPinnedSessions",
+    "pi-gui:sync-current-workspace": "syncCurrentWorkspace",
+    syncCurrentWorkspace: "syncCurrentWorkspace",
+    refreshWorkspace: "syncCurrentWorkspace",
+    "pi-gui:select-session": "selectSession",
+    selectSession: "selectSession",
+    "pi-gui:create-session": "createSession",
+    createSession: "createSession",
+    "pi-gui:start-thread": "startThread",
+    startThread: "startThread",
+    "pi-gui:fork-thread": "forkThread",
+    forkThread: "forkThread",
+    forkSession: "forkThread",
+    "pi-gui:rename-session": "renameSession",
+    renameSession: "renameSession",
+    "pi-gui:archive-session": "archiveSession",
+    archiveSession: "archiveSession",
+    "pi-gui:unarchive-session": "unarchiveSession",
+    unarchiveSession: "unarchiveSession",
+    "pi-gui:mark-session-read": "markSessionRead",
+    markSessionRead: "markSessionRead",
+    "pi-gui:set-session-pinned": "setSessionPinned",
+    setSessionPinned: "setSessionPinned",
+    closeSession: "closeSession",
+    "pi-gui:close-session": "closeSession",
+    listSessions: "listSessions",
+    "pi-gui:cancel-current-run": "cancelCurrentRun",
+    cancelCurrentRun: "cancelCurrentRun",
+    abort: "cancelCurrentRun",
+    "pi-gui:get-session-tree": "getSessionTree",
+    getSessionTree: "getSessionTree",
+    "pi-gui:navigate-session-tree": "navigateSessionTree",
+    navigateSessionTree: "navigateSessionTree",
+    "pi-gui:respond-to-host-ui-request": "respondToHostUiRequest",
+    respondToHostUiRequest: "respondToHostUiRequest",
+    "pi-gui:submit-composer": "sendPrompt",
+    submitComposer: "sendPrompt",
+    sendPrompt: "sendPrompt",
+    sendMessage: "sendPrompt",
+    "pi-gui:update-composer-draft": "updateComposerDraft",
+    updateComposerDraft: "updateComposerDraft",
+    "pi-gui:persist-composer-draft": "updateComposerDraft",
+    persistComposerDraft: "updateComposerDraft",
+    "pi-gui:add-composer-attachments": "addComposerAttachments",
+    addComposerAttachments: "addComposerAttachments",
+    "pi-gui:remove-composer-attachment": "removeComposerAttachment",
+    removeComposerAttachment: "removeComposerAttachment",
+    "pi-gui:edit-queued-composer-message": "editQueuedComposerMessage",
+    editQueuedComposerMessage: "editQueuedComposerMessage",
+    "pi-gui:cancel-queued-composer-edit": "cancelQueuedComposerEdit",
+    cancelQueuedComposerEdit: "cancelQueuedComposerEdit",
+    "pi-gui:remove-queued-composer-message": "removeQueuedComposerMessage",
+    removeQueuedComposerMessage: "removeQueuedComposerMessage",
+    "pi-gui:steer-queued-composer-message": "steerQueuedComposerMessage",
+    steerQueuedComposerMessage: "steerQueuedComposerMessage",
+    steer: "steer",
+    followUp: "followUp",
+    getComposer: "getComposer",
+    "pi-gui:set-active-view": "setActiveView",
+    setActiveView: "setActiveView",
+    "pi-gui:set-sidebar-collapsed": "setSidebarCollapsed",
+    setSidebarCollapsed: "setSidebarCollapsed",
+    "pi-gui:set-thread-grouping": "setThreadGrouping",
+    setThreadGrouping: "setThreadGrouping",
+    "pi-gui:set-workspace-collapsed": "setWorkspaceCollapsed",
+    setWorkspaceCollapsed: "setWorkspaceCollapsed",
+    "pi-gui:set-notification-preferences": "setNotificationPreferences",
+    setNotificationPreferences: "setNotificationPreferences",
+    "pi-gui:set-integrated-terminal-shell": "setIntegratedTerminalShell",
+    setIntegratedTerminalShell: "setIntegratedTerminalShell",
+    "pi-gui:set-enable-transparency": "setEnableTransparency",
+    setEnableTransparency: "setEnableTransparency",
+    setThemeMode: "setThemeMode",
+    setThemePresetId: "setThemePresetId",
+    "pi-gui:refresh-runtime": "refreshRuntime",
+    refreshRuntime: "refreshRuntime",
+    "pi-gui:set-model-settings-scope-mode": "setModelSettingsScopeMode",
+    setModelSettingsScopeMode: "setModelSettingsScopeMode",
+    "pi-gui:set-default-model": "setDefaultModel",
+    setDefaultModel: "setDefaultModel",
+    "pi-gui:set-default-thinking-level": "setDefaultThinkingLevel",
+    setDefaultThinkingLevel: "setDefaultThinkingLevel",
+    "pi-gui:set-session-model": "setSessionModel",
+    setSessionModel: "setSessionModel",
+    "pi-gui:set-session-thinking-level": "setSessionThinkingLevel",
+    setSessionThinkingLevel: "setSessionThinkingLevel",
+    "pi-gui:set-enable-skill-commands": "setEnableSkillCommands",
+    setEnableSkillCommands: "setEnableSkillCommands",
+    "pi-gui:set-scoped-model-patterns": "setScopedModelPatterns",
+    setScopedModelPatterns: "setScopedModelPatterns",
+    "pi-gui:set-skill-enabled": "setSkillEnabled",
+    setSkillEnabled: "setSkillEnabled",
+    "pi-gui:set-extension-enabled": "setExtensionEnabled",
+    setExtensionEnabled: "setExtensionEnabled",
+    "pi-gui:logout-provider": "logoutProvider",
+    logoutProvider: "logoutProvider",
+    "pi-gui:set-provider-api-key": "setProviderApiKey",
+    setProviderApiKey: "setProviderApiKey",
+    "pi-gui:run-extension-action": "runExtensionCommand",
+    "pi-gui:get-state": "getState",
+    getStateForView: "getState",
+    "pi-gui:transcript-request": "getTranscript",
+    transcriptRequest: "getTranscript",
+    "pi-gui:list-workspaces": "listWorkspaces",
+    "pi-gui:send-prompt": "sendPrompt",
+    "pi-gui:create-worktree": "createWorktree",
+    createWorktree: "createWorktree",
+    "pi-gui:remove-worktree": "removeWorktree",
+    removeWorktree: "removeWorktree",
+    "pi-gui:send-child-thread-follow-up": "sendChildThreadFollowUp",
+    sendChildThreadFollowUp: "sendChildThreadFollowUp",
+    "pi-gui:set-child-supervision-loop": "setChildSupervisionLoop",
+    setChildSupervisionLoop: "setChildSupervisionLoop",
+    "pi-gui:create-scheduled-task": "createScheduledTask",
+    createScheduledTask: "createScheduledTask",
+    "pi-gui:update-scheduled-task": "updateScheduledTask",
+    updateScheduledTask: "updateScheduledTask",
+    "pi-gui:delete-scheduled-task": "deleteScheduledTask",
+    deleteScheduledTask: "deleteScheduledTask",
+    "pi-gui:begin-scheduled-task-interview": "beginScheduledTaskInterview",
+    beginScheduledTaskInterview: "beginScheduledTaskInterview",
+    "pi-gui:list-custom-providers": "listCustomProviders",
+    listCustomProviders: "listCustomProviders",
+    "pi-gui:set-custom-provider": "setCustomProvider",
+    setCustomProvider: "setCustomProvider",
+    "pi-gui:delete-custom-provider": "deleteCustomProvider",
+    deleteCustomProvider: "deleteCustomProvider",
+    "pi-gui:list-mcp-servers": "listMcpServers",
+    listMcpServers: "listMcpServers",
+    "pi-gui:add-mcp-server": "addMcpServer",
+    addMcpServer: "addMcpServer",
+    "pi-gui:remove-mcp-server": "removeMcpServer",
+    removeMcpServer: "removeMcpServer",
+    "pi-gui:set-mcp-server-enabled": "setMcpServerEnabled",
+    setMcpServerEnabled: "setMcpServerEnabled",
+    "pi-gui:set-codemode-always-on": "setCodemodeAlwaysOn",
+    setCodemodeAlwaysOn: "setCodemodeAlwaysOn",
+  };
+  return aliases[method] ?? method;
+}
+
+interface RequestContext {
+  readonly store: PiCoreStore;
+  readonly connection: ClientConnection;
+  readonly hasId: boolean;
+}
+
+class ClientConnection {
+  private readonly queue: string[] = [];
+  private waitingDrain = false;
+  private ending = false;
+  private pendingState: DesktopAppState | undefined;
+  private pendingTranscript = false;
+  private pendingTranscriptPayload: SelectedTranscriptRecord | null = null;
+  private hasPublishedTranscript = false;
+  private lastPublishedTranscript: SelectedTranscriptRecord | null = null;
+  private hasPublishedCatalog = false;
+  private lastPublishedCatalog: DesktopAppState["runtimeByWorkspace"] | undefined;
+  private closed = false;
+  private readonly unsubscribeState: () => void;
+  private readonly unsubscribeTranscript: () => void;
+
+  constructor(
+    private readonly socket: net.Socket,
+    private readonly store: PiCoreStore,
+    private readonly onClose: () => void,
+  ) {
+    this.unsubscribeState = store.subscribe((state) => this.queueState(state), {
+      emitInitial: false,
+    });
+    this.unsubscribeTranscript = store.subscribeToSelectedTranscript(
+      (payload) => this.queueTranscript(payload),
+      { emitInitial: false },
+    );
+    socket.on("close", () => this.cleanup());
+    socket.on("error", () => socket.destroy());
+  }
+
+  private cleanup(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.unsubscribeState();
+    this.unsubscribeTranscript();
+    this.queue.length = 0;
+    this.pendingState = undefined;
+    this.pendingTranscript = false;
+    this.onClose();
+  }
+
+  private encode(message: Record<string, unknown>): string | undefined {
+    let json: string;
+    try {
+      json = JSON.stringify(message);
+    } catch {
+      return undefined;
+    }
+    const frame = `${json}\n`;
+    if (Buffer.byteLength(frame, "utf8") > MAX_MESSAGE_BYTES) return undefined;
+    return frame;
+  }
+
+  sendResponse(message: Record<string, unknown>): void {
+    if (this.closed || this.socket.destroyed || this.socket.writableEnded || this.ending) return;
+    const frame = this.encode(message);
+    if (frame === undefined) {
+      const cached = message.id;
+      if (cached !== undefined && cached !== null) {
+        const errorFrame = this.encode(
+          errorResponse(cached as JsonRpcId, JSON_RPC_ERRORS.messageTooLarge, "Message too large", {
+            maxMessageBytes: MAX_MESSAGE_BYTES,
+          }),
+        );
+        if (errorFrame !== undefined) {
+          this.queue.push(errorFrame);
+          this.flushOutgoing();
+        }
+      }
+      return;
+    }
+    this.queue.push(frame);
+    this.flushOutgoing();
+  }
+
+  private writeEvent(method: string, params: unknown): boolean {
+    if (this.closed || this.socket.destroyed || this.socket.writableEnded || this.ending) {
+      return true;
+    }
+    const frame = this.encode({ jsonrpc: "2.0", method, params });
+    if (frame === undefined) return true;
+    if (this.waitingDrain) {
+      this.queue.push(frame);
+      return false;
+    }
+    if (!this.socket.write(frame)) {
+      this.waitingDrain = true;
+      this.socket.once("drain", () => {
+        this.waitingDrain = false;
+        this.flushOutgoing();
+      });
+      return false;
+    }
+    return true;
+  }
+
+  private stateForPush(state: DesktopAppState): DesktopAppState {
+    const pushed: DesktopAppState =
+      state.orchestrationChildren.length === 0 ? state : { ...state, orchestrationChildren: [] };
+    if (this.hasPublishedCatalog && this.lastPublishedCatalog === pushed.runtimeByWorkspace) {
+      const { runtimeByWorkspace: _unchanged, ...withoutCatalog } = pushed;
+      return withoutCatalog as DesktopAppState;
+    }
+    this.hasPublishedCatalog = true;
+    this.lastPublishedCatalog = pushed.runtimeByWorkspace;
+    return pushed;
+  }
+
+  private sendStateNow(state: DesktopAppState): void {
+    const payload = this.stateForPush(state);
+    this.writeEvent("pi-gui:state-changed", payload);
+  }
+
+  queueState(state: DesktopAppState): void {
+    if (this.closed || this.socket.destroyed) return;
+    if (
+      this.waitingDrain ||
+      this.pendingState !== undefined ||
+      this.queue.length > 0 ||
+      this.socket.writableLength > 1024 * 1024
+    ) {
+      this.pendingState = state;
+      return;
+    }
+    this.sendStateNow(state);
+  }
+
+  private sendTranscriptNow(payload: SelectedTranscriptRecord | null): void {
+    const previous = this.lastPublishedTranscript;
+    if (payload) {
+      if (
+        this.hasPublishedTranscript &&
+        previous &&
+        previous.workspaceId === payload.workspaceId &&
+        previous.sessionId === payload.sessionId &&
+        previous.transcript === payload.transcript &&
+        previous.schemaInfo === payload.schemaInfo
+      ) {
+        return;
+      }
+    } else if (this.hasPublishedTranscript && previous === null) {
+      return;
+    }
+    this.hasPublishedTranscript = true;
+    this.lastPublishedTranscript = payload;
+    const patch: SelectedTranscriptPatch | undefined =
+      previous && payload ? selectedTranscriptPatch(previous, payload) : undefined;
+    if (patch && patch.deleteCount === 0 && patch.rows.length === 0) return;
+    this.writeEvent("pi-gui:selected-transcript-changed", patch ?? payload);
+  }
+
+  queueTranscript(payload: SelectedTranscriptRecord | null): void {
+    if (this.closed || this.socket.destroyed) return;
+    if (
+      this.waitingDrain ||
+      this.pendingTranscript ||
+      this.queue.length > 0 ||
+      this.socket.writableLength > 1024 * 1024
+    ) {
+      this.pendingTranscript = true;
+      this.pendingTranscriptPayload = payload;
+      return;
+    }
+    this.sendTranscriptNow(payload);
+  }
+
+  async resendTranscript(): Promise<void> {
+    this.hasPublishedTranscript = false;
+    this.lastPublishedTranscript = null;
+    try {
+      const payload = await this.store.getSelectedTranscript();
+      this.queueTranscript(payload);
+    } catch (error) {
+      console.error("[pi-core] selected transcript resend failed", error);
+    }
+  }
+
+  flushOutgoing(): void {
+    if (this.closed || this.socket.destroyed) return;
+    if (this.waitingDrain) return;
+    while (true) {
+      while (this.queue.length > 0) {
+        const frame = this.queue.shift();
+        if (frame === undefined) break;
+        if (!this.socket.write(frame)) {
+          this.waitingDrain = true;
+          this.socket.once("drain", () => {
+            this.waitingDrain = false;
+            this.flushOutgoing();
+          });
+          return;
+        }
+      }
+      if (this.pendingState !== undefined) {
+        const state = this.pendingState;
+        this.pendingState = undefined;
+        const payload = this.stateForPush(state);
+        const frame = this.encode({
+          jsonrpc: "2.0",
+          method: "pi-gui:state-changed",
+          params: payload,
+        });
+        if (frame !== undefined && !this.socket.write(frame)) {
+          this.waitingDrain = true;
+          this.socket.once("drain", () => {
+            this.waitingDrain = false;
+            this.flushOutgoing();
+          });
+          return;
+        }
+        continue;
+      }
+      if (this.pendingTranscript) {
+        const payload = this.pendingTranscriptPayload;
+        this.pendingTranscript = false;
+        this.pendingTranscriptPayload = null;
+        const previous = this.lastPublishedTranscript;
+        if (payload) {
+          if (
+            this.hasPublishedTranscript &&
+            previous &&
+            previous.workspaceId === payload.workspaceId &&
+            previous.sessionId === payload.sessionId &&
+            previous.transcript === payload.transcript &&
+            previous.schemaInfo === payload.schemaInfo
+          ) {
+            continue;
+          }
+        } else if (this.hasPublishedTranscript && previous === null) {
+          continue;
+        }
+        this.hasPublishedTranscript = true;
+        this.lastPublishedTranscript = payload;
+        const patch: SelectedTranscriptPatch | undefined =
+          previous && payload ? selectedTranscriptPatch(previous, payload) : undefined;
+        if (patch && patch.deleteCount === 0 && patch.rows.length === 0) continue;
+        const frame = this.encode({
+          jsonrpc: "2.0",
+          method: "pi-gui:selected-transcript-changed",
+          params: patch ?? payload,
+        });
+        if (frame !== undefined && !this.socket.write(frame)) {
+          this.waitingDrain = true;
+          this.socket.once("drain", () => {
+            this.waitingDrain = false;
+            this.flushOutgoing();
+          });
+          return;
+        }
+        continue;
+      }
+      break;
+    }
+    if (this.ending && !this.socket.writableEnded) {
+      this.socket.end(() => this.socket.destroy());
+    }
+  }
+
+  endAfterFlush(): void {
+    this.ending = true;
+    if (
+      this.queue.length === 0 &&
+      this.pendingState === undefined &&
+      !this.pendingTranscript &&
+      !this.waitingDrain
+    ) {
+      if (!this.socket.writableEnded) this.socket.end();
+    } else {
+      this.flushOutgoing();
+    }
+  }
+}
+
+async function dispatch(
+  method: string,
+  params: Record<string, unknown>,
+  store: PiCoreStore,
+  connection: ClientConnection,
+  hasId: boolean,
+): Promise<unknown> {
+  switch (method) {
+    case "getState": {
+      const view = viewFromParams(params);
+      return view ? store.getStateForView(view) : store.getState();
+    }
+    case "getTranscript": {
+      const nested = params.target ?? params.sessionRef ?? params.session ?? params.ref;
+      const workspaceId = params.workspaceId;
+      const sessionId = params.sessionId;
+      if (typeof nested === "object" && nested !== null && !Array.isArray(nested)) {
+        const target = sessionTargetFromParams({ target: nested }, store);
+        return store.getSelectedTranscriptFor(target);
+      }
+      if (typeof workspaceId === "string" && typeof sessionId === "string") {
+        return store.getSelectedTranscriptFor({ workspaceId, sessionId });
+      }
+      const view = viewFromParams(params);
+      return view ? store.getSelectedTranscriptForView(view) : store.getSelectedTranscript();
+    }
+    case "resendTranscript": {
+      if (!hasId) {
+        await connection.resendTranscript();
+        return undefined;
+      }
+      await connection.resendTranscript();
+      return { ok: true };
+    }
+    case "getTaskWorkbenchTemplate": {
+      return store.getTaskWorkbenchTemplate(sessionTargetFromParams(params, store));
+    }
+    case "saveTaskWorkbenchTemplate": {
+      const target = sessionTargetFromParams(params, store);
+      const template = params.template;
+      if (typeof template !== "object" || template === null) {
+        throw invalidParams("template is required");
+      }
+      await store.saveTaskWorkbenchTemplate(target, template as never);
+      return store.getState();
+    }
+    case "listWorkspaces": {
+      const state = await store.getState();
+      return { workspaces: state.workspaces };
+    }
+    case "addWorkspace": {
+      const workspacePath =
+        typeof params === "string"
+          ? params
+          : readStringValue(params, ["path", "workspacePath", "workspace"], "path");
+      return store.addWorkspace(workspacePath);
+    }
+    case "selectWorkspace": {
+      const workspaceId = readStringValue(
+        params,
+        ["workspaceId", "id", "workspace"],
+        "workspaceId",
+      );
+      return store.selectWorkspace(workspaceId);
+    }
+    case "renameWorkspace": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const displayName = readStringValue(params, ["displayName", "name", "title"], "displayName");
+      return store.renameWorkspace(workspaceId, displayName);
+    }
+    case "removeWorkspace": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      return store.removeWorkspace(workspaceId);
+    }
+    case "reorderWorkspaces": {
+      const order = Array.isArray(params.order)
+        ? readStringArray(params, ["order"], "order")
+        : readStringArray({ values: params.order }, ["values"], "order");
+      return store.reorderWorkspaces(order);
+    }
+    case "reorderPinnedSessions": {
+      const order = readStringArray(params, ["order"], "order");
+      return store.reorderPinnedSessions(order);
+    }
+    case "syncCurrentWorkspace":
+      return store.syncCurrentWorkspace();
+    case "listSessions": {
+      const state = await store.getState();
+      return {
+        sessions: state.workspaces.flatMap((workspace) =>
+          workspace.sessions.map((session) => ({
+            workspaceId: workspace.id,
+            ...session,
+          })),
+        ),
+      };
+    }
+    case "createSession": {
+      const workspaceId =
+        readOptionalString(params, ["workspaceId", "id"]) ??
+        store.selectedSessionRef()?.workspaceId ??
+        (await store.getState()).selectedWorkspaceId;
+      if (!workspaceId) throw invalidParams("workspaceId is required");
+      const title = readOptionalString(params, ["title"]);
+      return store.createSession({ workspaceId, title });
+    }
+    case "selectSession": {
+      return store.selectSession(sessionTargetFromParams(params, store));
+    }
+    case "closeSession": {
+      return store.closeSession(sessionTargetFromParams(params, store));
+    }
+    case "renameSession": {
+      const target = sessionTargetFromParams(params, store);
+      const title = readStringValue(params, ["title", "name"], "title");
+      return store.renameSession(target, title);
+    }
+    case "archiveSession": {
+      return store.archiveSession(sessionTargetFromParams(params, store));
+    }
+    case "unarchiveSession": {
+      return store.unarchiveSession(sessionTargetFromParams(params, store));
+    }
+    case "markSessionRead": {
+      return store.markSessionRead(sessionTargetFromParams(params, store));
+    }
+    case "setSessionPinned": {
+      const target = sessionTargetFromParams(params, store);
+      const pinned = readBoolean(params, ["pinned"], "pinned");
+      return store.setSessionPinned(target, pinned);
+    }
+    case "startThread": {
+      const rootWorkspaceId = readStringValue(
+        params,
+        ["rootWorkspaceId", "workspaceId"],
+        "rootWorkspaceId",
+      );
+      const input: StartThreadInput = {
+        rootWorkspaceId,
+        environment: params.environment === "worktree" ? "worktree" : "local",
+        ...(typeof params.prompt === "string" ? { prompt: params.prompt } : {}),
+        ...(Array.isArray(params.attachments)
+          ? { attachments: params.attachments as ComposerAttachment[] }
+          : {}),
+        ...(typeof params.provider === "string" ? { provider: params.provider } : {}),
+        ...(typeof params.modelId === "string" ? { modelId: params.modelId } : {}),
+        ...(typeof params.thinkingLevel === "string"
+          ? { thinkingLevel: params.thinkingLevel }
+          : {}),
+      };
+      return store.startThread(input);
+    }
+    case "forkThread": {
+      const sourceWorkspaceId =
+        readOptionalString(params, ["sourceWorkspaceId", "workspaceId"]) ??
+        sessionTargetFromParams(params, store).workspaceId;
+      const sourceSessionId =
+        readOptionalString(params, ["sourceSessionId", "sessionId"]) ??
+        sessionTargetFromParams(params, store).sessionId;
+      const rootWorkspaceId =
+        readOptionalString(params, ["rootWorkspaceId", "targetWorkspaceId"]) ?? sourceWorkspaceId;
+      return store.forkThread({
+        sourceWorkspaceId,
+        sourceSessionId,
+        rootWorkspaceId,
+        environment: params.environment === "worktree" ? "worktree" : "local",
+        ...(typeof params.sourceMessageId === "string"
+          ? { sourceMessageId: params.sourceMessageId }
+          : {}),
+        ...(typeof params.sourceMessageIndex === "number"
+          ? { sourceMessageIndex: params.sourceMessageIndex }
+          : {}),
+        ...(typeof params.userMessageIndex === "number"
+          ? { userMessageIndex: params.userMessageIndex }
+          : {}),
+        ...(params.position === "before" || params.position === "at" || params.position === "after"
+          ? { position: params.position }
+          : {}),
+      });
+    }
+    case "cancelCurrentRun": {
+      const target = optionalSessionTarget(params, store);
+      return store.cancelCurrentRun(target);
+    }
+    case "getSessionTree": {
+      return store.getSessionTree(sessionTargetFromParams(params, store));
+    }
+    case "navigateSessionTree": {
+      const target = sessionTargetFromParams(params, store);
+      const targetId = readStringValue(params, ["targetId", "nodeId"], "targetId");
+      const optionsValue = params.options;
+      const options =
+        typeof optionsValue === "object" && optionsValue !== null && !Array.isArray(optionsValue)
+          ? (optionsValue as { summarize?: boolean; customInstructions?: string })
+          : undefined;
+      return store.navigateSessionTree(target, targetId, options);
+    }
+    case "respondToHostUiRequest": {
+      const target = sessionTargetFromParams(params, store);
+      const response = params.response;
+      if (typeof response !== "object" || response === null) {
+        throw invalidParams("response is required");
+      }
+      return store.respondToHostUiRequest(target, response as never);
+    }
+    case "sendPrompt": {
+      const text = readStringValue(params, ["text", "message", "prompt", "input"], "text");
+      const target = optionalSessionTarget(params, store);
+      const attachments = attachmentsFromParams(params);
+      const rawDeliverAs =
+        params.deliverAs ??
+        (typeof params.options === "object" &&
+        params.options !== null &&
+        !Array.isArray(params.options)
+          ? (params.options as Record<string, unknown>).deliverAs
+          : undefined);
+      const deliverAs =
+        rawDeliverAs === "steer" || rawDeliverAs === "followUp" ? rawDeliverAs : undefined;
+      if (attachments !== undefined) {
+        if (!target) throw invalidParams("A session target is required for attachments");
+        return store.submitComposerWithAttachments(target, text, attachments, {
+          ...(deliverAs ? { deliverAs } : {}),
+        });
+      }
+      return store.submitComposer(target, text, deliverAs ? { deliverAs } : undefined);
+    }
+    case "steer":
+    case "followUp": {
+      const messageId = readOptionalString(params, ["messageId", "id"]);
+      if (messageId) {
+        const target = optionalSessionTarget(params, store);
+        return method === "steer"
+          ? store.steerQueuedComposerMessage(target, messageId)
+          : store.removeQueuedComposerMessage(target, messageId);
+      }
+      const text = readStringValue(params, ["text", "message", "prompt", "input"], "text");
+      const target = optionalSessionTarget(params, store);
+      const attachments = attachmentsFromParams(params);
+      const deliverAs = method === "steer" ? "steer" : "followUp";
+      if (attachments !== undefined) {
+        if (!target) throw invalidParams("A session target is required for attachments");
+        return store.submitComposerWithAttachments(target, text, attachments, { deliverAs });
+      }
+      return store.submitComposer(target, text, { deliverAs });
+    }
+    case "getComposer": {
+      const state = await store.getState();
+      return {
+        composerDraft: state.composerDraft,
+        composerDraftSyncSource: state.composerDraftSyncSource,
+        composerDraftSyncNonce: state.composerDraftSyncNonce,
+        composerAttachments: state.composerAttachments,
+        queuedComposerMessages: state.queuedComposerMessages,
+        editingQueuedMessageId: state.editingQueuedMessageId,
+      };
+    }
+    case "updateComposerDraft": {
+      const target = optionalSessionTarget(params, store);
+      const draft = readOptionalString(params, ["draft", "composerDraft", "text"]) ?? "";
+      return store.updateComposerDraft(target, draft);
+    }
+    case "addComposerAttachments": {
+      const target = optionalSessionTarget(params, store);
+      const attachments = attachmentsFromParams(params) ?? [];
+      return store.addComposerAttachments(target, attachments);
+    }
+    case "removeComposerAttachment": {
+      const target = optionalSessionTarget(params, store);
+      const attachmentId = readStringValue(params, ["attachmentId", "id"], "attachmentId");
+      return store.removeComposerAttachment(target, attachmentId);
+    }
+    case "editQueuedComposerMessage": {
+      const target = optionalSessionTarget(params, store);
+      const messageId = readStringValue(params, ["messageId", "id"], "messageId");
+      const currentDraft = readOptionalString(params, ["currentDraft", "draft"]);
+      return store.editQueuedComposerMessage(target, messageId, currentDraft);
+    }
+    case "cancelQueuedComposerEdit": {
+      return store.cancelQueuedComposerEdit(optionalSessionTarget(params, store));
+    }
+    case "removeQueuedComposerMessage": {
+      const target = optionalSessionTarget(params, store);
+      const messageId = readStringValue(params, ["messageId", "id"], "messageId");
+      return store.removeQueuedComposerMessage(target, messageId);
+    }
+    case "steerQueuedComposerMessage": {
+      const target = optionalSessionTarget(params, store);
+      const messageId = readStringValue(params, ["messageId", "id"], "messageId");
+      return store.steerQueuedComposerMessage(target, messageId);
+    }
+    case "setActiveView": {
+      const view = readStringValue(params, ["view", "activeView"], "view") as AppView;
+      return store.setActiveView(view);
+    }
+    case "setSidebarCollapsed": {
+      return store.setSidebarCollapsed(
+        readBoolean(params, ["collapsed", "sidebarCollapsed"], "collapsed"),
+      );
+    }
+    case "setThreadGrouping": {
+      const grouping = readStringValue(params, ["grouping", "threadGrouping"], "grouping");
+      if (grouping !== "time" && grouping !== "workspace") {
+        throw invalidParams("grouping must be time or workspace");
+      }
+      return store.setThreadGrouping(grouping);
+    }
+    case "setWorkspaceCollapsed": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const collapsed = readBoolean(params, ["collapsed"], "collapsed");
+      return store.setWorkspaceCollapsed(workspaceId, collapsed);
+    }
+    case "setNotificationPreferences": {
+      const nested = params.preferences ?? params.notificationPreferences;
+      const preferences =
+        typeof nested === "object" && nested !== null && !Array.isArray(nested)
+          ? (nested as Record<string, unknown>)
+          : params;
+      return store.setNotificationPreferences(preferences as never);
+    }
+    case "setIntegratedTerminalShell": {
+      const shellPath = readOptionalString(params, ["shellPath", "integratedTerminalShell"]) ?? "";
+      return store.setIntegratedTerminalShell(shellPath);
+    }
+    case "setEnableTransparency": {
+      return store.setEnableTransparency(readBoolean(params, ["enabled"], "enabled"));
+    }
+    case "setThemeMode": {
+      const mode = readStringValue(params, ["mode", "themeMode"], "mode");
+      if (mode !== "system" && mode !== "light" && mode !== "dark") {
+        throw invalidParams("mode must be system, light or dark");
+      }
+      return store.setThemeMode(mode);
+    }
+    case "setThemePresetId": {
+      const preset = readStringValue(params, ["presetId", "themePresetId"], "presetId");
+      return store.setThemePresetId(preset as never);
+    }
+    case "refreshRuntime": {
+      return store.refreshRuntime(readOptionalString(params, ["workspaceId", "id"]));
+    }
+    case "setModelSettingsScopeMode": {
+      const mode = readStringValue(params, ["mode", "scopeMode"], "mode");
+      if (mode !== "app-global" && mode !== "per-repo") {
+        throw invalidParams("mode must be app-global or per-repo");
+      }
+      return store.setModelSettingsScopeMode(mode);
+    }
+    case "setDefaultModel": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const provider = readStringValue(params, ["provider"], "provider");
+      const modelId = readStringValue(params, ["modelId", "model"], "modelId");
+      return store.setDefaultModel(workspaceId, provider, modelId);
+    }
+    case "setDefaultThinkingLevel": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const thinkingLevel = readStringValue(params, ["thinkingLevel", "level"], "thinkingLevel");
+      return store.setDefaultThinkingLevel(workspaceId, thinkingLevel as never);
+    }
+    case "setSessionModel": {
+      const target = sessionTargetFromParams(params, store);
+      const provider = readStringValue(params, ["provider"], "provider");
+      const modelId = readStringValue(params, ["modelId", "model"], "modelId");
+      return store.setSessionModel(target, provider, modelId);
+    }
+    case "setSessionThinkingLevel": {
+      const target = sessionTargetFromParams(params, store);
+      const thinkingLevel = readStringValue(params, ["thinkingLevel", "level"], "thinkingLevel");
+      return store.setSessionThinkingLevel(target, thinkingLevel as never);
+    }
+    case "setEnableSkillCommands": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      return store.setEnableSkillCommands(workspaceId, readBoolean(params, ["enabled"], "enabled"));
+    }
+    case "setScopedModelPatterns": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const patterns = readStringArray(params, ["patterns"], "patterns");
+      return store.setScopedModelPatterns(workspaceId, patterns);
+    }
+    case "setSkillEnabled":
+    case "setExtensionEnabled": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const filePath = readStringValue(params, ["filePath", "path"], "filePath");
+      const enabled = readBoolean(params, ["enabled"], "enabled");
+      return method === "setSkillEnabled"
+        ? store.setSkillEnabled(workspaceId, filePath, enabled)
+        : store.setExtensionEnabled(workspaceId, filePath, enabled);
+    }
+    case "logoutProvider": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const providerId = readStringValue(params, ["providerId", "provider"], "providerId");
+      return store.logoutProvider(workspaceId, providerId);
+    }
+    case "setProviderApiKey": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const providerId = readStringValue(params, ["providerId", "provider"], "providerId");
+      const apiKey = readStringValue(params, ["apiKey", "key"], "apiKey");
+      return store.setProviderApiKey(workspaceId, providerId, apiKey);
+    }
+    case "runExtensionCommand": {
+      const target = sessionTargetFromParams(params, store);
+      const command = readStringValue(params, ["command", "commandText", "text"], "command");
+      return store.runExtensionCommand(target, command);
+    }
+    case "createWorktree": {
+      const input =
+        typeof params.input === "object" && params.input !== null
+          ? (params.input as Record<string, unknown>)
+          : params;
+      return store.createWorktree({
+        workspaceId: readStringValue(input, ["workspaceId", "id"], "workspaceId"),
+        ...(typeof input.fromSessionWorkspaceId === "string"
+          ? { fromSessionWorkspaceId: input.fromSessionWorkspaceId }
+          : {}),
+        ...(typeof input.fromSessionId === "string" ? { fromSessionId: input.fromSessionId } : {}),
+      });
+    }
+    case "removeWorktree": {
+      const input =
+        typeof params.input === "object" && params.input !== null
+          ? (params.input as Record<string, unknown>)
+          : params;
+      return store.removeWorktree({
+        workspaceId: readStringValue(input, ["workspaceId", "id"], "workspaceId"),
+        worktreeId: readStringValue(input, ["worktreeId", "path"], "worktreeId"),
+      });
+    }
+    case "sendChildThreadFollowUp": {
+      const input =
+        typeof params.input === "object" && params.input !== null
+          ? (params.input as Record<string, unknown>)
+          : params;
+      return store.sendChildThreadFollowUp({
+        childThreadId: readStringValue(input, ["childThreadId", "threadId"], "childThreadId"),
+        text: readStringValue(input, ["text", "message", "prompt"], "text"),
+      });
+    }
+    case "setChildSupervisionLoop": {
+      const input =
+        typeof params.input === "object" && params.input !== null
+          ? (params.input as Record<string, unknown>)
+          : params;
+      const gate = readStringValue(input, ["gate"], "gate");
+      if (gate !== "continue" && gate !== "stop") {
+        throw invalidParams("gate must be continue or stop");
+      }
+      return store.setChildSupervisionLoop({
+        childThreadId: readStringValue(input, ["childThreadId", "threadId"], "childThreadId"),
+        gate,
+      });
+    }
+    case "createScheduledTask": {
+      const input =
+        typeof params.input === "object" && params.input !== null
+          ? (params.input as Record<string, unknown>)
+          : params;
+      return store.createScheduledTask(input as never);
+    }
+    case "updateScheduledTask": {
+      const id = readStringValue(params, ["id", "taskId"], "taskId");
+      const patch = params.patch ?? params.input ?? params;
+      if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
+        throw invalidParams("patch must be an object");
+      }
+      return store.updateScheduledTask(id, patch as never);
+    }
+    case "deleteScheduledTask": {
+      return store.deleteScheduledTask(readStringValue(params, ["id", "taskId"], "taskId"));
+    }
+    case "beginScheduledTaskInterview":
+      return store.beginScheduledTaskInterview();
+    case "listCustomProviders":
+      return store.listCustomProviders();
+    case "setCustomProvider": {
+      const config =
+        typeof params.config === "object" && params.config !== null ? params.config : params;
+      return store.setCustomProvider(
+        readStringValue(params, ["workspaceId", "id"], "workspaceId"),
+        config as never,
+      );
+    }
+    case "deleteCustomProvider": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const providerId = readStringValue(params, ["providerId", "provider"], "providerId");
+      return store.deleteCustomProvider(workspaceId, providerId);
+    }
+    case "listMcpServers": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      return store.listMcpServers(workspaceId);
+    }
+    case "addMcpServer": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const server = params.server ?? params.input ?? params;
+      if (typeof server !== "object" || server === null || Array.isArray(server)) {
+        throw invalidParams("server must be an object");
+      }
+      return store.addMcpServer(workspaceId, server as never);
+    }
+    case "removeMcpServer": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const name = readStringValue(params, ["name", "serverName"], "name");
+      return store.removeMcpServer(workspaceId, name);
+    }
+    case "setMcpServerEnabled": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      const scope = readStringValue(params, ["scope"], "scope");
+      if (scope !== "global" && scope !== "project") {
+        throw invalidParams("scope must be global or project");
+      }
+      const name = readStringValue(params, ["name", "serverName"], "name");
+      const enabled = readBoolean(params, ["enabled"], "enabled");
+      return store.setMcpServerEnabled(workspaceId, scope, name, enabled);
+    }
+    case "setCodemodeAlwaysOn": {
+      const workspaceId = readStringValue(params, ["workspaceId", "id"], "workspaceId");
+      return store.setCodemodeAlwaysOn(
+        workspaceId,
+        readBoolean(params, ["alwaysOn", "enabled"], "alwaysOn"),
+      );
+    }
+    default:
+      throw new RpcFailure(JSON_RPC_ERRORS.methodNotFound, "Method not found");
+  }
+}
+
+async function handleRequest(
+  message: Record<string, unknown>,
+  store: PiCoreStore,
+  connection: ClientConnection,
+): Promise<Record<string, unknown> | undefined> {
   const hasId = Object.prototype.hasOwnProperty.call(message, "id");
   const rawId = message.id;
   const id: JsonRpcId =
@@ -158,7 +1303,24 @@ function handleRequest(message: Record<string, unknown>): Record<string, unknown
       capabilities: [],
     });
   }
-  return fail(JSON_RPC_ERRORS.methodNotFound, "Method not found");
+
+  const normalized = methodFor(method);
+  try {
+    const paramsInput = message.params;
+    const params =
+      typeof paramsInput === "string"
+        ? ({ value: paramsInput } as Record<string, unknown>)
+        : paramsObject(paramsInput);
+    const result = await dispatch(normalized, params, store, connection, hasId);
+    if (!hasId) return undefined;
+    return respond(result);
+  } catch (error) {
+    if (error instanceof RpcFailure) {
+      return fail(error.code, error.message, error.data);
+    }
+    const text = error instanceof Error ? error.message : String(error);
+    return fail(-32000, text);
+  }
 }
 
 export async function startPiCoreServer(
@@ -166,52 +1328,34 @@ export async function startPiCoreServer(
 ): Promise<PiCoreServer> {
   const env = options.env ?? process.env;
   const socketPath = options.socketPath ?? resolveSocketPath(env);
+  const dataDir = resolvePiCoreDataDir({ dataDir: options.dataDir }, env);
   const secureExistingDirectory = options.socketPath === undefined && !env.PI_CORE_SOCKET?.trim();
   await prepareSocketPath(socketPath, secureExistingDirectory);
 
-  const sockets = new Set<net.Socket>();
+  const store =
+    options.store ??
+    new PiCoreStore({
+      dataDir,
+      env,
+      ...(options.initialWorkspacePaths
+        ? { initialWorkspacePaths: options.initialWorkspacePaths }
+        : {}),
+      ...(options.agentDir ? { agentDir: options.agentDir } : {}),
+    });
+  await store.initialize();
+
+  const connections = new Set<ClientConnection>();
+  const rawSockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
-    sockets.add(socket);
-    const queue: string[] = [];
-    let waitingDrain = false;
-    let ending = false;
+    rawSockets.add(socket);
+    socket.once("close", () => rawSockets.delete(socket));
+    let connection: ClientConnection | undefined;
+    connection = new ClientConnection(socket, store, () => {
+      if (connection) connections.delete(connection);
+    });
+    connections.add(connection);
 
-    const flushOutgoing = (): void => {
-      if (waitingDrain || socket.destroyed) return;
-      while (queue.length > 0) {
-        const frame = queue.shift();
-        if (frame === undefined) break;
-        if (!socket.write(frame)) {
-          waitingDrain = true;
-          socket.once("drain", () => {
-            waitingDrain = false;
-            flushOutgoing();
-          });
-          return;
-        }
-      }
-      if (ending && !socket.writableEnded) {
-        socket.end(() => {
-          socket.destroy();
-        });
-      }
-    };
-
-    const send = (message: Record<string, unknown>): void => {
-      if (socket.destroyed || socket.writableEnded || ending) return;
-      queue.push(`${JSON.stringify(message)}\n`);
-      flushOutgoing();
-    };
-
-    const endAfterFlush = (): void => {
-      ending = true;
-      if (queue.length === 0 && !waitingDrain) {
-        if (!socket.writableEnded) socket.end();
-      } else {
-        flushOutgoing();
-      }
-    };
-
+    const send = (message: Record<string, unknown>): void => connection?.sendResponse(message);
     const processLine = (line: string): void => {
       let parsed: unknown;
       try {
@@ -224,8 +1368,13 @@ export async function startPiCoreServer(
         send(errorResponse(null, JSON_RPC_ERRORS.invalidRequest, "Invalid Request"));
         return;
       }
-      const response = handleRequest(parsed as Record<string, unknown>);
-      if (response !== undefined) send(response);
+      void handleRequest(parsed as Record<string, unknown>, store, connection!)
+        .then((response) => {
+          if (response !== undefined) send(response);
+        })
+        .catch((error: unknown) => {
+          console.error("[pi-core] request handling failed", error);
+        });
     };
 
     const decoder = new NdjsonDecoder(MAX_MESSAGE_BYTES, processLine, () => {
@@ -234,15 +1383,10 @@ export async function startPiCoreServer(
           maxMessageBytes: MAX_MESSAGE_BYTES,
         }),
       );
-      endAfterFlush();
+      connection?.endAfterFlush();
     });
 
     socket.on("data", (chunk: Buffer) => decoder.push(chunk));
-    socket.on("error", () => socket.destroy());
-    socket.on("close", () => {
-      queue.length = 0;
-      sockets.delete(socket);
-    });
   });
 
   const previousUmask = process.umask(0o177);
@@ -265,24 +1409,40 @@ export async function startPiCoreServer(
   }
   await chmod(socketPath, 0o600);
   server.on("error", (error: Error) => {
-    console.error(`pi-core server error: ${error.message}`);
+    console.error(`[pi-core server error] ${error.message}`);
   });
 
   let closed = false;
   return {
     socketPath,
+    dataDir,
+    store,
     close(): Promise<void> {
       if (closed) return Promise.resolve();
       closed = true;
-      for (const socket of sockets) socket.destroy();
-      sockets.clear();
+      connections.clear();
       return new Promise<void>((resolve, reject) => {
         server.close((error) => {
           removeSocketFile(socketPath);
-          if (error) reject(error);
-          else resolve();
+          store
+            .close()
+            .catch((storeError: unknown) => {
+              console.error("[pi-core] store close failed", storeError);
+            })
+            .finally(() => {
+              if (error) reject(error);
+              else resolve();
+            });
         });
+        for (const socket of rawSockets) socket.destroy();
       });
     },
   };
+}
+
+export function resolveDataDir(
+  options: { readonly dataDir?: string } = {},
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return resolvePiCoreDataDir(options, env);
 }

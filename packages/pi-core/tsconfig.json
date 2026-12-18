@@ -4,7 +4,7 @@
     "lib": ["ES2022"],
     "types": ["node"],
     "composite": false,
-    "exactOptionalPropertyTypes": true,
+    "exactOptionalPropertyTypes": false,
     "noUncheckedIndexedAccess": true,
     "forceConsistentCasingInFileNames": true,
     "verbatimModuleSyntax": true,

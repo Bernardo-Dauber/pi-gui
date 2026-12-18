@@ -1,1 +1,1 @@
-export const NEW_THREAD_PLACEHOLDER_TITLE = "New thread";
+export * from "@pi-gui/pi-core/domain/thread-title-constants";

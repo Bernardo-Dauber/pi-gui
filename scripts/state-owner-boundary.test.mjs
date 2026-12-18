@@ -99,7 +99,7 @@ test("desktop state owners expose only their bounded operation ports", () => {
   );
   assert.equal(existsSync(removedInterface), false, "remove the whole-store interface");
 
-  const appStorePath = "apps/desktop/electron/application/app-store.ts";
+  const appStorePath = "packages/pi-core/src/domain/pi-core-store.ts";
   const appStore = readFileSync(path.join(root, appStorePath), "utf8");
   const violations = ownershipViolations(appStorePath, appStore);
   for (const filePath of ownerFiles) {

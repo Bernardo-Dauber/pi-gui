@@ -8,7 +8,7 @@
   "homepage": "https://github.com/minghinmatthewlam/pi-gui",
   "main": "out/main/main.js",
   "scripts": {
-    "build:deps": "pnpm --dir ../.. --filter @pi-gui/session-driver --filter @pi-gui/pi-sdk-driver --filter @pi-gui/extension-ui --filter @pi-gui/catalogs run build",
+    "build:deps": "pnpm --dir ../.. --filter @pi-gui/session-driver --filter @pi-gui/pi-sdk-driver --filter @pi-gui/extension-ui --filter @pi-gui/catalogs --filter @pi-gui/pi-core run build",
     "build:notification-helper": "node scripts/build-notification-status-helper.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "pnpm run build:deps && pnpm run build:notification-helper && electron-vite build",
@@ -160,7 +160,8 @@
     "undici": "8.5.0",
     "which": "^2.0.1",
     "yaml": "2.9.0",
-    "yargs": "^16.2.0"
+    "yargs": "^16.2.0",
+    "@pi-gui/pi-core": "workspace:*"
   },
   "devDependencies": {
     "@dnd-kit/core": "^6.3.1",
