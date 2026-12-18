@@ -48,10 +48,28 @@ pub fn resolve_data_dir_from(env: &HashMap<String, String>) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-pub fn resolve_node_bin_from(env: &HashMap<String, String>) -> PathBuf {
-    env_value(env, "PI_CORE_NODE_BIN")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("node"))
+fn bundled_root_candidates(executable_path: &Path) -> Vec<PathBuf> {
+    let Some(exe_dir) = executable_path.parent() else {
+        return Vec::new();
+    };
+    vec![
+        exe_dir.join("resources"),
+        exe_dir.join("..").join("lib").join("pi-gui"),
+        exe_dir.join("..").join("share").join("pi-gui"),
+    ]
+}
+
+pub fn resolve_node_bin_from(env: &HashMap<String, String>, executable_path: &Path) -> PathBuf {
+    if let Some(explicit) = env_value(env, "PI_CORE_NODE_BIN") {
+        return PathBuf::from(explicit);
+    }
+    for root in bundled_root_candidates(executable_path) {
+        let candidate = root.join("bin").join("node");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    PathBuf::from("node")
 }
 
 pub fn resolve_entry_path_from(
@@ -68,6 +86,16 @@ pub fn resolve_entry_path_from(
             "PI_CORE_ENTRY points to a missing file: {}",
             path.display()
         ));
+    }
+
+    for root in bundled_root_candidates(executable_path) {
+        let candidate = root
+            .join("pi-core")
+            .join("dist")
+            .join("cli.js");
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
     }
 
     let relative = Path::new("packages").join("pi-core").join("dist").join("cli.js");
@@ -100,7 +128,7 @@ impl SupervisorConfig {
             env::current_dir().map_err(|error| format!("failed to resolve working directory: {error}"))?;
         let entry_path = resolve_entry_path_from(&env, &executable_path, &current_dir)?;
         Ok(Self {
-            node_bin: resolve_node_bin_from(&env),
+            node_bin: resolve_node_bin_from(&env, &executable_path),
             entry_path,
             socket_path: resolve_socket_path_from(&env),
             data_dir: resolve_data_dir_from(&env),
@@ -140,6 +168,8 @@ impl PiCoreSupervisor {
             ));
         }
 
+        let has_node_use_system_ca = env::var_os("NODE_USE_SYSTEM_CA").is_some()
+            || env_overrides.contains_key("NODE_USE_SYSTEM_CA");
         let mut command = Command::new(&config.node_bin);
         command
             .arg(&config.entry_path)
@@ -150,6 +180,9 @@ impl PiCoreSupervisor {
         }
         if !env_overrides.is_empty() {
             command.envs(env_overrides);
+        }
+        if !has_node_use_system_ca {
+            command.env("NODE_USE_SYSTEM_CA", "1");
         }
         command
             .stdin(Stdio::null())
@@ -401,6 +434,99 @@ mod tests {
             Some(PathBuf::from("/tmp/app-data"))
         );
         assert_eq!(resolve_data_dir_from(&HashMap::new()), None);
+    }
+
+    fn write_file(path: &Path, contents: &str) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("create fixture parent directory");
+        }
+        fs::write(path, contents).expect("write fixture file");
+    }
+
+    #[test]
+    fn resolves_bundled_node_and_pi_core_from_exe_resources() {
+        let directory = temp_directory("bundled");
+        let exe_dir = directory.join("opt").join("pi-gui");
+        let exe_path = exe_dir.join("pi-gui");
+        let node_path = exe_dir.join("resources").join("bin").join("node");
+        let entry_path = exe_dir
+            .join("resources")
+            .join("pi-core")
+            .join("dist")
+            .join("cli.js");
+        write_file(&exe_path, "");
+        write_file(&node_path, "");
+        write_file(&entry_path, "// bundled entry\n");
+
+        let env = HashMap::new();
+        assert_eq!(
+            resolve_node_bin_from(&env, &exe_path),
+            node_path
+        );
+        assert_eq!(
+            resolve_entry_path_from(&env, &exe_path, &directory)
+                .expect("bundled entry resolves"),
+            entry_path
+        );
+        fs::remove_dir_all(directory).expect("remove temp directory");
+    }
+
+    #[test]
+    fn env_overrides_take_priority_over_bundled_resources() {
+        let directory = temp_directory("overrides");
+        let exe_dir = directory.join("opt").join("pi-gui");
+        let exe_path = exe_dir.join("pi-gui");
+        write_file(
+            &exe_dir.join("resources").join("bin").join("node"),
+            "",
+        );
+        write_file(
+            &exe_dir
+                .join("resources")
+                .join("pi-core")
+                .join("dist")
+                .join("cli.js"),
+            "// bundled entry\n",
+        );
+        let override_node = directory.join("custom-node");
+        let override_entry = directory.join("custom-cli.js");
+        write_file(&override_node, "");
+        write_file(&override_entry, "// override entry\n");
+        let env = env_map(&[
+            ("PI_CORE_NODE_BIN", override_node.to_str().expect("utf-8 path")),
+            ("PI_CORE_ENTRY", override_entry.to_str().expect("utf-8 path")),
+        ]);
+
+        assert_eq!(resolve_node_bin_from(&env, &exe_path), override_node);
+        assert_eq!(
+            resolve_entry_path_from(&env, &exe_path, &directory)
+                .expect("override entry resolves"),
+            override_entry
+        );
+        fs::remove_dir_all(directory).expect("remove temp directory");
+    }
+
+    #[test]
+    fn falls_back_to_dev_checkout_and_path_node_without_bundled_resources() {
+        let directory = temp_directory("dev-fallback");
+        let exe_dir = directory.join("bin");
+        let exe_path = exe_dir.join("pi-gui-linux");
+        fs::create_dir_all(exe_dir).expect("create exe dir");
+        let dev_entry = directory
+            .join("packages")
+            .join("pi-core")
+            .join("dist")
+            .join("cli.js");
+        write_file(&dev_entry, "// dev entry\n");
+
+        let env = HashMap::new();
+        assert_eq!(resolve_node_bin_from(&env, &exe_path), PathBuf::from("node"));
+        assert_eq!(
+            resolve_entry_path_from(&env, &exe_path, &directory)
+                .expect("dev checkout entry resolves"),
+            dev_entry
+        );
+        fs::remove_dir_all(directory).expect("remove temp directory");
     }
 
     #[test]

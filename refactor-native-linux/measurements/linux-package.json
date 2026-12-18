@@ -1,0 +1,63 @@
+{
+  "harness": "scripts/perf/measure-linux-app.mjs",
+  "scenario": "package",
+  "measuredAt": "2026-12-18T16:45:56.450Z",
+  "machine": {
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "6.12.115+",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "memTotalKiB": 16386408,
+    "harnessNode": "v24.24.0",
+    "display": ":3",
+    "xvfb": false,
+    "dri": false,
+    "bin": "/workspace/pi-gui-wt-13/apps/linux/release/linux-unpacked/pi-gui"
+  },
+  "launch": null,
+  "runs": 1,
+  "okRuns": 1,
+  "summary": {
+    "appImageBytes": {
+      "median": 60574200,
+      "min": 60574200,
+      "max": 60574200,
+      "n": 1
+    },
+    "debBytes": {
+      "median": 48279784,
+      "min": 48279784,
+      "max": 48279784,
+      "n": 1
+    },
+    "unpackedDuBytes": {
+      "median": 217655347,
+      "min": 217655347,
+      "max": 217655347,
+      "n": 1
+    }
+  },
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "appImageBytes": 60574200,
+      "debBytes": 48279784,
+      "unpackedDuBytes": 217655347,
+      "appImage": {
+        "path": "apps/linux/release/pi-gui-1.0.1-x86_64.AppImage",
+        "bytes": 60574200
+      },
+      "deb": {
+        "path": "apps/linux/release/pi-gui_1.0.1_amd64.deb",
+        "bytes": 48279784
+      },
+      "unpacked": {
+        "path": "apps/linux/release/linux-unpacked",
+        "duBytes": 217655347,
+        "duHuman": "238M"
+      },
+      "pssHeadlineKiB": null
+    }
+  ]
+}

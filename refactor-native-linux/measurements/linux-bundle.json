@@ -1,0 +1,231 @@
+{
+  "harness": "scripts/perf/measure-linux-app.mjs",
+  "scenario": "bundle",
+  "measuredAt": "2026-12-18T16:45:56.333Z",
+  "machine": {
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "6.12.115+",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "memTotalKiB": 16386408,
+    "harnessNode": "v24.24.0",
+    "display": ":3",
+    "xvfb": false,
+    "dri": false,
+    "bin": "/workspace/pi-gui-wt-13/apps/linux/release/linux-unpacked/pi-gui"
+  },
+  "launch": null,
+  "runs": 1,
+  "okRuns": 1,
+  "summary": {
+    "entryJsGzipBytes": {
+      "median": 269902,
+      "min": 269902,
+      "max": 269902,
+      "n": 1
+    },
+    "entryJsBytes": {
+      "median": 899833,
+      "min": 899833,
+      "max": 899833,
+      "n": 1
+    },
+    "totalJsGzipBytes": {
+      "median": 739950,
+      "min": 739950,
+      "max": 739950,
+      "n": 1
+    },
+    "totalJsBytes": {
+      "median": 2909717,
+      "min": 2909717,
+      "max": 2909717,
+      "n": 1
+    },
+    "cssGzipBytes": {
+      "median": 23122,
+      "min": 23122,
+      "max": 23122,
+      "n": 1
+    },
+    "rendererJsGzipBytes": {
+      "median": 739950,
+      "min": 739950,
+      "max": 739950,
+      "n": 1
+    },
+    "rendererCssGzipBytes": {
+      "median": 23122,
+      "min": 23122,
+      "max": 23122,
+      "n": 1
+    }
+  },
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "gzipLevel": 9,
+      "entryJsBytes": 899833,
+      "entryJsGzipBytes": 269902,
+      "totalJsBytes": 2909717,
+      "totalJsGzipBytes": 739950,
+      "cssBytes": 136014,
+      "cssGzipBytes": 23122,
+      "rendererJsBytes": 2909717,
+      "rendererJsGzipBytes": 739950,
+      "rendererCssBytes": 136014,
+      "rendererCssGzipBytes": 23122,
+      "entryJs": {
+        "name": "index-CfpZTsuE.js",
+        "bytes": 899833,
+        "gzipBytes": 269902
+      },
+      "entryAssets": [
+        {
+          "name": "index-CfpZTsuE.js",
+          "bytes": 899833,
+          "gzipBytes": 269902
+        }
+      ],
+      "assets": [
+        {
+          "name": "index-CfpZTsuE.js",
+          "bytes": 899833,
+          "gzipBytes": 269902
+        },
+        {
+          "name": "wasm-CG6Dc4jp.js",
+          "bytes": 622336,
+          "gzipBytes": 230149
+        },
+        {
+          "name": "terminal-panel-DZdxvFyJ.js",
+          "bytes": 350405,
+          "gzipBytes": 89867
+        },
+        {
+          "name": "core-B3-9htVL.js",
+          "bytes": 97931,
+          "gzipBytes": 30742
+        },
+        {
+          "name": "index-TEooGWTN.css",
+          "bytes": 130770,
+          "gzipBytes": 21207
+        },
+        {
+          "name": "javascript-wDzz0qaB.js",
+          "bytes": 174827,
+          "gzipBytes": 16139
+        },
+        {
+          "name": "tsx-COt5Ahok.js",
+          "bytes": 175536,
+          "gzipBytes": 16135
+        },
+        {
+          "name": "typescript-BPQ3VLAy.js",
+          "bytes": 181080,
+          "gzipBytes": 15698
+        },
+        {
+          "name": "python-B6aJPvgy.js",
+          "bytes": 69952,
+          "gzipBytes": 9041
+        },
+        {
+          "name": "catppuccin-mocha-Ct7hS0mc.js",
+          "bytes": 50850,
+          "gzipBytes": 8419
+        },
+        {
+          "name": "catppuccin-latte-DH-8KZSZ.js",
+          "bytes": 50851,
+          "gzipBytes": 8416
+        },
+        {
+          "name": "tokyo-night-hegEt444.js",
+          "bytes": 35665,
+          "gzipBytes": 6180
+        },
+        {
+          "name": "bash-Yzrsuije.js",
+          "bytes": 41479,
+          "gzipBytes": 6030
+        },
+        {
+          "name": "nord-Ddv68eIx.js",
+          "bytes": 26723,
+          "gzipBytes": 4360
+        },
+        {
+          "name": "gruvbox-light-medium-DRw_LuNl.js",
+          "bytes": 22640,
+          "gzipBytes": 4159
+        },
+        {
+          "name": "gruvbox-dark-medium-GsRaNv29.js",
+          "bytes": 22637,
+          "gzipBytes": 4152
+        },
+        {
+          "name": "dracula-BzJJZx-M.js",
+          "bytes": 21066,
+          "gzipBytes": 3973
+        },
+        {
+          "name": "github-dark-default-Cuk6v7N8.js",
+          "bytes": 14435,
+          "gzipBytes": 3097
+        },
+        {
+          "name": "github-light-default-D7oLnXFd.js",
+          "bytes": 14156,
+          "gzipBytes": 3006
+        },
+        {
+          "name": "engine-oniguruma-CQjQPVHy.js",
+          "bytes": 7592,
+          "gzipBytes": 2946
+        },
+        {
+          "name": "light-plus-B7mTdjB0.js",
+          "bytes": 9941,
+          "gzipBytes": 2259
+        },
+        {
+          "name": "dark-plus-C3mMm8J8.js",
+          "bytes": 9097,
+          "gzipBytes": 2089
+        },
+        {
+          "name": "terminal-panel-6GBZ9nXN.css",
+          "bytes": 5244,
+          "gzipBytes": 1915
+        },
+        {
+          "name": "tokyo-night-light-5kVUrHfr.js",
+          "bytes": 2624,
+          "gzipBytes": 820
+        },
+        {
+          "name": "dracula-light-C5gOyS4p.js",
+          "bytes": 2620,
+          "gzipBytes": 797
+        },
+        {
+          "name": "nord-light-BWJbo07O.js",
+          "bytes": 2617,
+          "gzipBytes": 796
+        },
+        {
+          "name": "json-Cp-IABpG.js",
+          "bytes": 2824,
+          "gzipBytes": 778
+        }
+      ],
+      "pssHeadlineKiB": null
+    }
+  ]
+}

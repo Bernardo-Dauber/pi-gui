@@ -1,6 +1,6 @@
 [package]
 name = "pi-gui-linux"
-version = "0.0.0"
+version = "1.0.1"
 description = "Minimal Linux Tauri v2 shell supervising pi-core."
 edition = "2021"
 rust-version = "1.85"

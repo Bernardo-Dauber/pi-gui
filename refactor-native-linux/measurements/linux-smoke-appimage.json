@@ -1,0 +1,73 @@
+{
+  "harness": "scripts/perf/measure-linux-app.mjs",
+  "scenario": "smoke",
+  "measuredAt": "2026-12-18T16:45:55.673Z",
+  "machine": {
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "6.12.115+",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "memTotalKiB": 16386408,
+    "harnessNode": "v24.24.0",
+    "display": ":3",
+    "xvfb": false,
+    "dri": false,
+    "bin": "/tmp/tmp.YMvrXaJgAZ/squashfs-root/AppRun"
+  },
+  "launch": {
+    "bin": "../../tmp/tmp.YMvrXaJgAZ/squashfs-root/AppRun",
+    "isolated": true,
+    "userDataEnv": "PI_APP_USER_DATA_DIR",
+    "coreDataEnv": "PI_CORE_DATA_DIR",
+    "coreSocketEnv": "PI_CORE_SOCKET",
+    "agentDirEnv": "PI_CODING_AGENT_DIR",
+    "sampling": {
+      "sampleMs": 500,
+      "pssEveryMs": 1000
+    }
+  },
+  "runs": 1,
+  "okRuns": 1,
+  "summary": {
+    "startupMs": {
+      "median": 722,
+      "min": 722,
+      "max": 722,
+      "n": 1
+    },
+    "orphanProcesses": {
+      "median": 0,
+      "min": 0,
+      "max": 0,
+      "n": 1
+    }
+  },
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "startupMs": 722,
+      "windowOpened": true,
+      "workspaceLoaded": true,
+      "sessionRan": true,
+      "terminalPtyWorked": true,
+      "extensionViewWorked": true,
+      "cleanShutdown": true,
+      "windowDetection": "xwininfo",
+      "windowId": "0x400003",
+      "workspaceId": "/tmp/pi-linux-perf-Qcy9co/workspace",
+      "sessionId": "01a28a0b-bc60-7227-b7ab-13ab6348e794",
+      "viewId": "smoke-view",
+      "terminalId": "terminal-mxt7ze00-1",
+      "orphanProcesses": 0,
+      "shutdown": {
+        "orphanProcesses": 0,
+        "cleanShutdown": true,
+        "forcedKill": false,
+        "usedProcessGroupFallback": true,
+        "code": null,
+        "signal": "SIGTERM"
+      }
+    }
+  ]
+}

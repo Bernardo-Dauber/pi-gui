@@ -1,0 +1,496 @@
+{
+  "harness": "scripts/perf/measure-linux-app.mjs",
+  "scenario": "idle",
+  "measuredAt": "2026-12-18T17:02:20.388Z",
+  "machine": {
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "6.12.115+",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "memTotalKiB": 16386408,
+    "harnessNode": "v24.24.0",
+    "display": ":3",
+    "xvfb": false,
+    "dri": false,
+    "bin": "/workspace/pi-gui-wt-13/apps/linux/release/linux-unpacked/pi-gui"
+  },
+  "launch": {
+    "bin": "apps/linux/release/linux-unpacked/pi-gui",
+    "isolated": true,
+    "userDataEnv": "PI_APP_USER_DATA_DIR",
+    "coreDataEnv": "PI_CORE_DATA_DIR",
+    "coreSocketEnv": "PI_CORE_SOCKET",
+    "agentDirEnv": "PI_CODING_AGENT_DIR",
+    "sampling": {
+      "sampleMs": 2000,
+      "pssEveryMs": 10000
+    }
+  },
+  "runs": 5,
+  "okRuns": 5,
+  "summary": {
+    "startupMs": {
+      "median": 889,
+      "min": 821,
+      "max": 962,
+      "n": 5
+    },
+    "pssHeadlineKiB": {
+      "median": 301559,
+      "min": 299237,
+      "max": 302913,
+      "n": 5
+    },
+    "pssHeadlineMiB": {
+      "median": 294.5,
+      "min": 292.2,
+      "max": 295.8,
+      "n": 5
+    },
+    "cpuPercentOfOneCore": {
+      "median": 0.01665861500274867,
+      "min": 0,
+      "max": 0.033318895145436976,
+      "n": 5
+    },
+    "voluntaryCtxtSwitches": {
+      "median": 5,
+      "min": 5,
+      "max": 5,
+      "n": 5
+    },
+    "processCountMedian": {
+      "median": 5,
+      "min": 5,
+      "max": 5,
+      "n": 5
+    }
+  },
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "startupMs": 889,
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "wallMs": 60039,
+      "pssKiB": 301195,
+      "pssHeadlineKiB": 301195,
+      "pssHeadlineMiB": 294.1,
+      "pssMaxKiB": 301211,
+      "pssMaxMiB": 294.2,
+      "pssPeakKiB": 301211,
+      "pssPeakMiB": 294.2,
+      "pssMinKiB": 301195,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 2,
+      "cpuSeconds": 0.02,
+      "cpuPercentOfOneCore": 0.03331168074085178,
+      "cpuPercentOfMachine": 0.004163960092606472,
+      "voluntaryCtxtSwitches": 5,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 0.08327920185212945,
+      "processCountMedian": 5,
+      "processes": [
+        {
+          "pid": 454709,
+          "ppid": 454683,
+          "comm": "pi-gui",
+          "pssKiB": 68369,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 155780
+        },
+        {
+          "pid": 454798,
+          "ppid": 454709,
+          "comm": "WebKitWebProces",
+          "pssKiB": 95855,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 144360
+        },
+        {
+          "pid": 454794,
+          "ppid": 454709,
+          "comm": "WebKitNetworkPr",
+          "pssKiB": 21877,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53040
+        },
+        {
+          "pid": 454783,
+          "ppid": 454709,
+          "comm": "gsettings",
+          "pssKiB": 645,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 6408
+        },
+        {
+          "pid": 454723,
+          "ppid": 454709,
+          "comm": "MainThread",
+          "pssKiB": 114449,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 118316
+        }
+      ],
+      "samplerBusyMs": 276.15,
+      "samplerBusyPercentOfOneCore": 0.4599476573560814,
+      "harnessCpuPercentOfOneCore": 0.4996752111127767,
+      "sampleError": null,
+      "idlePssKiB": 301195,
+      "orphanProcesses": 0,
+      "cleanShutdown": true,
+      "shutdown": {
+        "orphanProcesses": 0,
+        "cleanShutdown": true,
+        "forcedKill": false,
+        "usedProcessGroupFallback": true,
+        "code": null,
+        "signal": "SIGTERM"
+      }
+    },
+    {
+      "index": 1,
+      "ok": true,
+      "startupMs": 836,
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "wallMs": 60029,
+      "pssKiB": 301559,
+      "pssHeadlineKiB": 301559,
+      "pssHeadlineMiB": 294.5,
+      "pssMaxKiB": 301559,
+      "pssMaxMiB": 294.5,
+      "pssPeakKiB": 301559,
+      "pssPeakMiB": 294.5,
+      "pssMinKiB": 301544,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 1,
+      "cpuSeconds": 0.01,
+      "cpuPercentOfOneCore": 0.01665861500274867,
+      "cpuPercentOfMachine": 0.002082326875343584,
+      "voluntaryCtxtSwitches": 5,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 0.08329307501374335,
+      "processCountMedian": 5,
+      "processes": [
+        {
+          "pid": 456005,
+          "ppid": 454683,
+          "comm": "pi-gui",
+          "pssKiB": 68338,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 155776
+        },
+        {
+          "pid": 456110,
+          "ppid": 456005,
+          "comm": "WebKitWebProces",
+          "pssKiB": 95748,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 144444
+        },
+        {
+          "pid": 456106,
+          "ppid": 456005,
+          "comm": "WebKitNetworkPr",
+          "pssKiB": 21899,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53212
+        },
+        {
+          "pid": 456095,
+          "ppid": 456005,
+          "comm": "gsettings",
+          "pssKiB": 638,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 6292
+        },
+        {
+          "pid": 456018,
+          "ppid": 456005,
+          "comm": "MainThread",
+          "pssKiB": 114936,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 118852
+        }
+      ],
+      "samplerBusyMs": 201.63,
+      "samplerBusyPercentOfOneCore": 0.3358917723099975,
+      "harnessCpuPercentOfOneCore": 0.3831481450632194,
+      "sampleError": null,
+      "idlePssKiB": 301559,
+      "orphanProcesses": 0,
+      "cleanShutdown": true,
+      "shutdown": {
+        "orphanProcesses": 0,
+        "cleanShutdown": true,
+        "forcedKill": false,
+        "usedProcessGroupFallback": true,
+        "code": null,
+        "signal": "SIGTERM"
+      }
+    },
+    {
+      "index": 2,
+      "ok": true,
+      "startupMs": 962,
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "wallMs": 60028,
+      "pssKiB": 302181,
+      "pssHeadlineKiB": 302181,
+      "pssHeadlineMiB": 295.1,
+      "pssMaxKiB": 302191,
+      "pssMaxMiB": 295.1,
+      "pssPeakKiB": 302191,
+      "pssPeakMiB": 295.1,
+      "pssMinKiB": 302180,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 0,
+      "cpuSeconds": 0,
+      "cpuPercentOfOneCore": 0,
+      "cpuPercentOfMachine": 0,
+      "voluntaryCtxtSwitches": 5,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 0.08329446258412741,
+      "processCountMedian": 5,
+      "processes": [
+        {
+          "pid": 457060,
+          "ppid": 454683,
+          "comm": "pi-gui",
+          "pssKiB": 68238,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 155832
+        },
+        {
+          "pid": 457161,
+          "ppid": 457060,
+          "comm": "WebKitWebProces",
+          "pssKiB": 95594,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 144192
+        },
+        {
+          "pid": 457157,
+          "ppid": 457060,
+          "comm": "WebKitNetworkPr",
+          "pssKiB": 21824,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53148
+        },
+        {
+          "pid": 457147,
+          "ppid": 457060,
+          "comm": "gsettings",
+          "pssKiB": 637,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 6348
+        },
+        {
+          "pid": 457073,
+          "ppid": 457060,
+          "comm": "MainThread",
+          "pssKiB": 115888,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 119804
+        }
+      ],
+      "samplerBusyMs": 263.5,
+      "samplerBusyPercentOfOneCore": 0.4389627507164057,
+      "harnessCpuPercentOfOneCore": 0.4664489904711135,
+      "sampleError": null,
+      "idlePssKiB": 302181,
+      "orphanProcesses": 0,
+      "cleanShutdown": true,
+      "shutdown": {
+        "orphanProcesses": 0,
+        "cleanShutdown": true,
+        "forcedKill": false,
+        "usedProcessGroupFallback": true,
+        "code": null,
+        "signal": "SIGTERM"
+      }
+    },
+    {
+      "index": 3,
+      "ok": true,
+      "startupMs": 821,
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "wallMs": 60061,
+      "pssKiB": 302913,
+      "pssHeadlineKiB": 302913,
+      "pssHeadlineMiB": 295.8,
+      "pssMaxKiB": 302913,
+      "pssMaxMiB": 295.8,
+      "pssPeakKiB": 302913,
+      "pssPeakMiB": 295.8,
+      "pssMinKiB": 302902,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 1,
+      "cpuSeconds": 0.01,
+      "cpuPercentOfOneCore": 0.016649739431577895,
+      "cpuPercentOfMachine": 0.002081217428947237,
+      "voluntaryCtxtSwitches": 5,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 0.08324869715788948,
+      "processCountMedian": 5,
+      "processes": [
+        {
+          "pid": 458234,
+          "ppid": 454683,
+          "comm": "pi-gui",
+          "pssKiB": 68200,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 155644
+        },
+        {
+          "pid": 458318,
+          "ppid": 458234,
+          "comm": "WebKitWebProces",
+          "pssKiB": 95831,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 144260
+        },
+        {
+          "pid": 458313,
+          "ppid": 458234,
+          "comm": "WebKitNetworkPr",
+          "pssKiB": 21858,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53020
+        },
+        {
+          "pid": 458304,
+          "ppid": 458234,
+          "comm": "gsettings",
+          "pssKiB": 640,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 6344
+        },
+        {
+          "pid": 458247,
+          "ppid": 458234,
+          "comm": "MainThread",
+          "pssKiB": 116384,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 120300
+        }
+      ],
+      "samplerBusyMs": 212.24,
+      "samplerBusyPercentOfOneCore": 0.35337484390837004,
+      "harnessCpuPercentOfOneCore": 0.3662942674947137,
+      "sampleError": null,
+      "idlePssKiB": 302913,
+      "orphanProcesses": 0,
+      "cleanShutdown": true,
+      "shutdown": {
+        "orphanProcesses": 0,
+        "cleanShutdown": true,
+        "forcedKill": false,
+        "usedProcessGroupFallback": true,
+        "code": null,
+        "signal": "SIGTERM"
+      }
+    },
+    {
+      "index": 4,
+      "ok": true,
+      "startupMs": 932,
+      "settleSeconds": 30,
+      "windowSeconds": 60,
+      "wallMs": 60026,
+      "pssKiB": 299237,
+      "pssHeadlineKiB": 299237,
+      "pssHeadlineMiB": 292.2,
+      "pssMaxKiB": 299248,
+      "pssMaxMiB": 292.2,
+      "pssPeakKiB": 299248,
+      "pssPeakMiB": 292.2,
+      "pssMinKiB": 299230,
+      "pssSamples": 7,
+      "pssCompleteSamples": 7,
+      "pssIncompleteSamples": 0,
+      "pssSources": ["smaps_rollup"],
+      "cpuTicks": 2,
+      "cpuSeconds": 0.02,
+      "cpuPercentOfOneCore": 0.033318895145436976,
+      "cpuPercentOfMachine": 0.004164861893179622,
+      "voluntaryCtxtSwitches": 5,
+      "nonvoluntaryCtxtSwitches": 0,
+      "voluntaryPerSec": 0.08329723786359244,
+      "processCountMedian": 5,
+      "processes": [
+        {
+          "pid": 459316,
+          "ppid": 454683,
+          "comm": "pi-gui",
+          "pssKiB": 68117,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 155620
+        },
+        {
+          "pid": 459409,
+          "ppid": 459316,
+          "comm": "WebKitWebProces",
+          "pssKiB": 95695,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 144140
+        },
+        {
+          "pid": 459405,
+          "ppid": 459316,
+          "comm": "WebKitNetworkPr",
+          "pssKiB": 21804,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 53036
+        },
+        {
+          "pid": 459396,
+          "ppid": 459316,
+          "comm": "gsettings",
+          "pssKiB": 639,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 6368
+        },
+        {
+          "pid": 459329,
+          "ppid": 459316,
+          "comm": "MainThread",
+          "pssKiB": 112993,
+          "pssSource": "smaps_rollup",
+          "rssKiB": 116852
+        }
+      ],
+      "samplerBusyMs": 236.48,
+      "samplerBusyPercentOfOneCore": 0.3939691000564303,
+      "harnessCpuPercentOfOneCore": 0.4164861893179622,
+      "sampleError": null,
+      "idlePssKiB": 299237,
+      "orphanProcesses": 0,
+      "cleanShutdown": true,
+      "shutdown": {
+        "orphanProcesses": 0,
+        "cleanShutdown": true,
+        "forcedKill": false,
+        "usedProcessGroupFallback": true,
+        "code": null,
+        "signal": "SIGTERM"
+      }
+    }
+  ]
+}
