@@ -34,7 +34,6 @@ import type {
   ExtensionViewOpenFile,
   OpenExtensionViewInput,
 } from "../../desktop/contracts/extension-views";
-import type { DesktopEditorList } from "../../desktop/contracts/editors";
 import type {
   SaveTaskWorkbenchTemplateInput,
   TaskWorkbenchTemplate,
@@ -82,6 +81,12 @@ import type {
 import type { HostUiResponse } from "@pi-gui/session-driver";
 import type { RuntimeSettingsSnapshot } from "@pi-gui/session-driver/runtime-types";
 import type { TauriGlobal, TauriWindowHandle } from "./tauri-global";
+import { createClipboardImageController } from "./clipboard-image";
+import { createDragDropPathResolver } from "./drag-drop";
+import { createEditorsBridge } from "./editors-bridge";
+import { createFilesBridge } from "./files-bridge";
+import { createNotificationsBridge } from "./notifications-bridge";
+import { createThemeController } from "./theme-sync";
 
 const EVENT_FLUSH_PENDING_COMPOSER_DRAFT = desktopIpc.flushPendingComposerDraft;
 const EVENT_WINDOW_MAXIMIZED_CHANGED = "pi-gui:window-maximized-changed";
@@ -178,46 +183,21 @@ function createEventHub() {
   return { subscribe };
 }
 
-function stubEditorList(): Promise<DesktopEditorList> {
-  return Promise.resolve({ editors: [] });
-}
-
-function unsupportedClipboardImage(): ClipboardImageRead {
-  return {
-    ok: false,
-    message: "Clipboard image paste is not available in the Linux shell yet.",
-  };
-}
-
 export function createPiAppBridge(): PiDesktopApi {
   const events = createEventHub();
   const pendingDraftFlushHandlers = new Set<() => Promise<void>>();
   const appCommands = createDesktopCommandSubscription();
-  const themeListeners = new Set<(theme: "light" | "dark") => void>();
-
-  let themeMode: "system" | "light" | "dark" = "system";
-  const mediaQuery =
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(prefers-color-scheme: dark)")
-      : undefined;
-  const resolvedTheme = (): "light" | "dark" => {
-    if (themeMode !== "system") {
-      return themeMode;
-    }
-    return mediaQuery?.matches ? "dark" : "light";
-  };
-  const notifyThemeChanged = (): void => {
-    const theme = resolvedTheme();
-    for (const listener of [...themeListeners]) {
-      try {
-        listener(theme);
-      } catch (error: unknown) {
-        console.error("[piApp] theme listener failed", error);
-      }
-    }
-  };
-  mediaQuery?.addEventListener("change", () => {
-    if (themeMode === "system") notifyThemeChanged();
+  const themeController = createThemeController({
+    invoke: invokeCommand,
+    subscribe: events.subscribe,
+  });
+  const clipboardImages = createClipboardImageController(invokeCommand);
+  const dragDropPaths = createDragDropPathResolver(events.subscribe);
+  const editorsBridge = createEditorsBridge(invokeCommand);
+  const filesBridge = createFilesBridge(invokeCommand);
+  const notificationsBridge = createNotificationsBridge({
+    invoke: invokeCommand,
+    subscribe: events.subscribe,
   });
 
   const versions: NodeJS.ProcessVersions = {
@@ -291,12 +271,9 @@ export function createPiAppBridge(): PiDesktopApi {
       events.subscribe<string>(desktopIpc.workspacePicked, listener),
     onClipboardImagePasted: (listener: (result: ClipboardImageRead) => void) =>
       events.subscribe<ClipboardImageRead>(desktopIpc.clipboardImagePasted, listener),
-    getPathForFile: (file: File) => {
-      const candidate = file as File & { readonly path?: unknown };
-      return typeof candidate.path === "string" ? candidate.path : "";
-    },
+    getPathForFile: (file: File) => dragDropPaths.getPathForFile(file),
     addWorkspacePath: (path: string) => rpc<DesktopAppState>(desktopIpc.addWorkspacePath, { path }),
-    pickWorkspace: () => rpc<DesktopAppState>(desktopIpc.stateRequest),
+    pickWorkspace: () => invokeCommand<DesktopAppState>("pick_workspace"),
     selectWorkspace: (workspaceId: string) =>
       rpc<DesktopAppState>(desktopIpc.selectWorkspace, { workspaceId }),
     renameWorkspace: (workspaceId: string, displayName: string) =>
@@ -307,10 +284,11 @@ export function createPiAppBridge(): PiDesktopApi {
       rpc<DesktopAppState>(desktopIpc.reorderWorkspaces, { order: workspaceOrder }),
     reorderPinnedSessions: (pinnedSessionOrder: readonly string[]) =>
       rpc<DesktopAppState>(desktopIpc.reorderPinnedSessions, { order: pinnedSessionOrder }),
-    openWorkspaceInFinder: async () => {},
-    listEditors: () => stubEditorList(),
-    setPreferredEditor: () => stubEditorList(),
-    openWorkspaceInEditor: () => stubEditorList(),
+    openWorkspaceInFinder: (workspaceId: string) => filesBridge.openWorkspaceInFinder(workspaceId),
+    listEditors: () => editorsBridge.listEditors(),
+    setPreferredEditor: (editorId: string) => editorsBridge.setPreferredEditor(editorId),
+    openWorkspaceInEditor: (workspaceId: string, editorId: string) =>
+      editorsBridge.openWorkspaceInEditor(workspaceId, editorId),
     createWorktree: (input: CreateWorktreeInput) =>
       rpc<DesktopAppState>(desktopIpc.createWorktree, { input }),
     removeWorktree: (input: RemoveWorktreeInput) =>
@@ -501,19 +479,15 @@ export function createPiAppBridge(): PiDesktopApi {
     onTerminalError: (listener: (event: TerminalErrorEvent) => void) =>
       events.subscribe<TerminalErrorEvent>(desktopIpc.terminalError, listener),
     getNotificationPermissionStatus: (): Promise<DesktopNotificationPermissionStatus> =>
-      Promise.resolve("unsupported"),
+      notificationsBridge.getPermissionStatus(),
     requestNotificationPermission: (): Promise<DesktopNotificationPermissionStatus> =>
-      Promise.resolve("unsupported"),
-    openSystemNotificationSettings: async () => {},
+      notificationsBridge.requestPermission(),
+    openSystemNotificationSettings: () => notificationsBridge.openSystemSettings(),
     onNotificationPermissionStatusChanged: (
       callback: (status: DesktopNotificationPermissionStatus) => void,
-    ) =>
-      events.subscribe<DesktopNotificationPermissionStatus>(
-        desktopIpc.notificationPermissionStatusChanged,
-        callback,
-      ),
-    pickComposerAttachments: () => rpc<DesktopAppState>(desktopIpc.stateRequest),
-    readClipboardImage: () => unsupportedClipboardImage(),
+    ) => notificationsBridge.onPermissionStatusChanged(callback),
+    pickComposerAttachments: () => invokeCommand<DesktopAppState>("pick_composer_attachments"),
+    readClipboardImage: () => clipboardImages.read(),
     addComposerAttachments: (attachments: readonly ComposerAttachment[]) =>
       rpc<DesktopAppState>(desktopIpc.addComposerAttachments, { attachments }),
     removeComposerAttachment: (attachmentId: string) =>
@@ -569,7 +543,8 @@ export function createPiAppBridge(): PiDesktopApi {
       ),
     readWorkspaceFile: (workspaceId: string, filePath: string) =>
       rpc<WorkspaceFilePreview>(desktopIpc.readWorkspaceFile, { workspaceId, filePath }),
-    revealWorkspaceFile: async () => {},
+    revealWorkspaceFile: (workspaceId: string, filePath: string) =>
+      filesBridge.revealWorkspaceFile(workspaceId, filePath),
     getChangedFiles: (workspaceId: string) =>
       rpc<ChangedFilesResult>(desktopIpc.getChangedFiles, { workspaceId }),
     getFileDiff: (workspaceId: string, filePath: string) =>
@@ -643,19 +618,14 @@ export function createPiAppBridge(): PiDesktopApi {
     openExternal: async (url: string) => {
       await invokeCommand<void>("open_external", { url });
     },
-    getThemeMode: async () => themeMode,
-    getResolvedTheme: async () => resolvedTheme(),
+    getThemeMode: async () => themeController.getMode(),
+    getResolvedTheme: async () => themeController.getResolvedTheme(),
     setThemeMode: async (mode: "system" | "light" | "dark") => {
-      themeMode = mode;
-      notifyThemeChanged();
+      await themeController.setMode(mode);
       return rpc<DesktopAppState>("setThemeMode", { mode });
     },
-    onThemeChanged: (callback: (theme: "light" | "dark") => void) => {
-      themeListeners.add(callback);
-      return () => {
-        themeListeners.delete(callback);
-      };
-    },
+    onThemeChanged: (callback: (theme: "light" | "dark") => void) =>
+      themeController.onChanged(callback),
     onWindowFocused: (listener: () => void) =>
       events.subscribe<unknown>(desktopIpc.windowFocused, () => listener()),
     relaunchApplication: async () => {

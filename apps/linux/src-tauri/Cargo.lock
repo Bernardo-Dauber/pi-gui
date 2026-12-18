@@ -2378,13 +2378,18 @@ name = "pi-gui-linux"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "gdk-pixbuf",
+ "gtk",
  "libc",
  "percent-encoding",
+ "png 0.17.16",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
+ "url",
+ "zbus",
 ]
 
 [[package]]

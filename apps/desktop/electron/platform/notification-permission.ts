@@ -259,6 +259,26 @@ async function requestPackagedMacOsNotificationPermission(): Promise<
   }
 }
 
+export function notificationSettingsCommandsFor(
+  platform: NodeJS.Platform,
+): readonly (readonly [command: string, args: readonly string[]])[] {
+  if (platform === "darwin") {
+    return [
+      ["open", ["x-apple.systempreferences:com.apple.Notifications-Settings.extension"]],
+      ["open", ["x-apple.systempreferences:com.apple.preference.notifications"]],
+    ];
+  }
+  if (platform === "linux") {
+    return [
+      ["gnome-control-center", ["notifications"]],
+      ["systemsettings", ["kcm_notifications"]],
+      ["systemsettings5", ["kcm_notifications"]],
+      ["xfce4-notifyd-config", []],
+    ];
+  }
+  return [];
+}
+
 async function openSystemNotificationSettingsInternal(): Promise<void> {
   const testLogPath = process.env[TEST_SETTINGS_LOG_PATH_ENV]?.trim();
   if (testLogPath) {
@@ -266,28 +286,18 @@ async function openSystemNotificationSettingsInternal(): Promise<void> {
     return;
   }
 
-  if (process.platform !== "darwin") {
-    await shell.openExternal(
-      "https://support.apple.com/guide/mac-help/change-notifications-settings-mh40583/mac",
-    );
-    return;
-  }
-
-  const targets = [
-    "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
-    "x-apple.systempreferences:com.apple.preference.notifications",
-  ] as const;
-
-  for (const target of targets) {
+  for (const [command, args] of notificationSettingsCommandsFor(process.platform)) {
     try {
-      await execFileAsync("open", [target]);
+      await execFileAsync(command, [...args]);
       return;
     } catch {
-      // Try the next fallback.
+      // Try the next desktop settings launcher.
     }
   }
 
-  await shell.openPath("/System/Applications/System Settings.app");
+  if (process.platform === "darwin") {
+    await shell.openPath("/System/Applications/System Settings.app");
+  }
 }
 
 async function readRendererNotificationPermission(
