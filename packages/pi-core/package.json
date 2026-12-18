@@ -46,6 +46,7 @@
     "@pi-gui/catalogs": "workspace:*",
     "@pi-gui/pi-sdk-driver": "workspace:*",
     "@pi-gui/session-driver": "workspace:*",
-    "ignore": "7.0.8"
+    "ignore": "7.0.8",
+    "node-pty": "^1.1.0"
   }
 }

@@ -34,6 +34,24 @@ import type {
   ChangedFilesResult,
   WorkspaceFilePreview,
 } from "@pi-gui/pi-core/contracts/workspace-files";
+import type {
+  TerminalDataEvent,
+  TerminalErrorEvent,
+  TerminalExitEvent,
+  TerminalPanelSnapshot,
+  TerminalSessionSnapshot,
+  TerminalSessionStatus,
+  TerminalSize,
+} from "@pi-gui/pi-core/contracts/terminal";
+export type {
+  TerminalDataEvent,
+  TerminalErrorEvent,
+  TerminalExitEvent,
+  TerminalPanelSnapshot,
+  TerminalSessionSnapshot,
+  TerminalSessionStatus,
+  TerminalSize,
+} from "@pi-gui/pi-core/contracts/terminal";
 export type {
   ChangedFileEntry,
   ChangedFilesError,
@@ -405,49 +423,6 @@ export type PiDesktopSelectedTranscriptListener = (
 ) => void;
 export type PiDesktopExtensionUiListener = (update: SessionExtensionUiUpdate) => void;
 export type PiDesktopCommand = (typeof desktopCommands)[keyof typeof desktopCommands];
-
-export interface TerminalSize {
-  readonly cols: number;
-  readonly rows: number;
-}
-
-export type TerminalSessionStatus = "running" | "exited" | "error";
-
-export interface TerminalSessionSnapshot {
-  readonly id: string;
-  readonly workspaceId: string;
-  readonly cwd: string;
-  readonly shell: string;
-  readonly title: string;
-  readonly status: TerminalSessionStatus;
-  readonly replay: string;
-  readonly truncated: boolean;
-  readonly exitCode?: number;
-  readonly signal?: number;
-}
-
-export interface TerminalPanelSnapshot {
-  readonly workspaceId: string;
-  readonly rootKey: string;
-  readonly activeSessionId: string;
-  readonly sessions: readonly TerminalSessionSnapshot[];
-}
-
-export interface TerminalDataEvent {
-  readonly terminalId: string;
-  readonly data: string;
-}
-
-export interface TerminalExitEvent {
-  readonly terminalId: string;
-  readonly exitCode?: number;
-  readonly signal?: number;
-}
-
-export interface TerminalErrorEvent {
-  readonly terminalId: string;
-  readonly message: string;
-}
 
 export interface DesktopShortcutInput {
   readonly modifier: boolean;

@@ -20,6 +20,13 @@ import type {
 } from "./contracts/review.js";
 import type { ChangedFilesResult, WorkspaceFilePreview } from "./contracts/workspace-files.js";
 import type {
+  TerminalDataEvent,
+  TerminalErrorEvent,
+  TerminalExitEvent,
+  TerminalPanelSnapshot,
+  TerminalSize,
+} from "./contracts/terminal.js";
+import type {
   SaveTaskWorkbenchTemplateInput,
   TaskWorkbenchTemplate,
 } from "./contracts/workbench.js";
@@ -173,6 +180,18 @@ export class PiCoreClient {
     return this.onNotification("selectedTranscriptChanged", listener);
   }
 
+  onTerminalData(listener: MethodNotificationListener<TerminalDataEvent>): () => void {
+    return this.onNotification("pi-gui:terminal-data", listener);
+  }
+
+  onTerminalExit(listener: MethodNotificationListener<TerminalExitEvent>): () => void {
+    return this.onNotification("pi-gui:terminal-exit", listener);
+  }
+
+  onTerminalError(listener: MethodNotificationListener<TerminalErrorEvent>): () => void {
+    return this.onNotification("pi-gui:terminal-error", listener);
+  }
+
   async hello(protocolVersion = PROTOCOL_VERSION): Promise<HelloResult> {
     const result = await this.request("hello", { protocolVersion });
     return result as HelloResult;
@@ -312,6 +331,110 @@ export class PiCoreClient {
     )) as ChangeReviewFileStageResult;
   }
 
+  async ensureTerminalPanel(
+    workspaceId: string,
+    terminalScopeId: string,
+    size?: Partial<TerminalSize>,
+  ): Promise<TerminalPanelSnapshot> {
+    return (await this.request("pi-gui:terminal-ensure-panel", {
+      workspaceId,
+      terminalScopeId,
+      ...(size === undefined ? {} : { size }),
+    })) as TerminalPanelSnapshot;
+  }
+
+  async createTerminalSession(
+    workspaceId: string,
+    terminalScopeId: string,
+    size?: Partial<TerminalSize>,
+  ): Promise<TerminalPanelSnapshot> {
+    return (await this.request("pi-gui:terminal-create-session", {
+      workspaceId,
+      terminalScopeId,
+      ...(size === undefined ? {} : { size }),
+    })) as TerminalPanelSnapshot;
+  }
+
+  async setActiveTerminalSession(
+    workspaceId: string,
+    terminalScopeId: string,
+    terminalId: string,
+  ): Promise<TerminalPanelSnapshot> {
+    return (await this.request("pi-gui:terminal-set-active-session", {
+      workspaceId,
+      terminalScopeId,
+      terminalId,
+    })) as TerminalPanelSnapshot;
+  }
+
+  async writeTerminal(terminalId: string, data: string): Promise<void> {
+    await this.request("pi-gui:terminal-write", { terminalId, data });
+  }
+
+  async resizeTerminal(terminalId: string, size: TerminalSize): Promise<void> {
+    await this.request("pi-gui:terminal-resize", { terminalId, size });
+  }
+
+  async restartTerminalSession(
+    terminalId: string,
+    size?: Partial<TerminalSize>,
+  ): Promise<TerminalPanelSnapshot> {
+    return (await this.request("pi-gui:terminal-restart-session", {
+      terminalId,
+      ...(size === undefined ? {} : { size }),
+    })) as TerminalPanelSnapshot;
+  }
+
+  async closeTerminalSession(terminalId: string): Promise<TerminalPanelSnapshot | null> {
+    return (await this.request("pi-gui:terminal-close-session", {
+      terminalId,
+    })) as TerminalPanelSnapshot | null;
+  }
+
+  async setTerminalTitle(terminalId: string, title: string): Promise<void> {
+    await this.request("pi-gui:terminal-set-title", { terminalId, title });
+  }
+
+  async ensurePanel(
+    workspaceId: string,
+    terminalScopeId: string,
+    size?: Partial<TerminalSize>,
+  ): Promise<TerminalPanelSnapshot> {
+    return this.ensureTerminalPanel(workspaceId, terminalScopeId, size);
+  }
+
+  async createSession(
+    workspaceId: string,
+    terminalScopeId: string,
+    size?: Partial<TerminalSize>,
+  ): Promise<TerminalPanelSnapshot> {
+    return this.createTerminalSession(workspaceId, terminalScopeId, size);
+  }
+
+  async setActiveSession(
+    workspaceId: string,
+    terminalScopeId: string,
+    terminalId: string,
+  ): Promise<TerminalPanelSnapshot> {
+    return this.setActiveTerminalSession(workspaceId, terminalScopeId, terminalId);
+  }
+
+  async write(terminalId: string, data: string): Promise<void> {
+    await this.writeTerminal(terminalId, data);
+  }
+
+  async resize(terminalId: string, size: TerminalSize): Promise<void> {
+    await this.resizeTerminal(terminalId, size);
+  }
+
+  async restart(terminalId: string, size?: Partial<TerminalSize>): Promise<TerminalPanelSnapshot> {
+    return this.restartTerminalSession(terminalId, size);
+  }
+
+  async setTitle(terminalId: string, title: string): Promise<void> {
+    await this.setTerminalTitle(terminalId, title);
+  }
+
   async close(): Promise<void> {
     if (this.closed || this.socket.destroyed) return;
     this.closed = true;
@@ -417,6 +540,21 @@ function canonicalNotificationMethod(method: string): string {
     case "selected_transcript_changed":
     case "pi-gui:selected-transcript-changed":
       return "pi-gui:selected-transcript-changed";
+    case "terminalData":
+    case "terminal-data":
+    case "terminal_data":
+    case "pi-gui:terminal-data":
+      return "pi-gui:terminal-data";
+    case "terminalExit":
+    case "terminal-exit":
+    case "terminal_exit":
+    case "pi-gui:terminal-exit":
+      return "pi-gui:terminal-exit";
+    case "terminalError":
+    case "terminal-error":
+    case "terminal_error":
+    case "pi-gui:terminal-error":
+      return "pi-gui:terminal-error";
     default:
       return method;
   }
