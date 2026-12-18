@@ -59,3 +59,7 @@ patches/
 
 # Checked-in browser builds for the installable extension examples.
 /examples/desktop-extensions/*/dist/
+
+# Rust/Tauri build output and generated schemas.
+/apps/linux/src-tauri/target/
+/apps/linux/src-tauri/gen/

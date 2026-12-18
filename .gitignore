@@ -36,3 +36,7 @@ index.html
 
 # Local verification evidence (verify-pi-gui runs, proof workspaces)
 /.artifacts/
+
+# Rust/Tauri build output and generated schemas.
+/apps/linux/src-tauri/target/
+/apps/linux/src-tauri/gen/

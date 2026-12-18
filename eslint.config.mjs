@@ -42,6 +42,8 @@ export default [
           "playwright-report",
         ].map((directory) => `${root}${directory}/**`),
       ),
+      "apps/linux/src-tauri/target/**",
+      "apps/linux/src-tauri/gen/**",
       "**/*.d.{ts,mts,cts}",
       ".pnpm-store/**",
       ".cursor/**",
@@ -165,6 +167,7 @@ export default [
     ["examples/desktop-extensions/**/*.{ts,tsx,mts,cts}"],
     "examples/desktop-extensions/tsconfig.lint.json",
   ),
+  typedProject(["apps/linux/**/*.{ts,tsx,mts,cts}"], "apps/linux/tsconfig.lint.json"),
   typedProject(["apps/website/**/*.{ts,tsx,mts,cts}"], "apps/website/tsconfig.json"),
   typedProject(["video/**/*.{ts,tsx,mts,cts}"], "video/tsconfig.lint.json"),
 ];
