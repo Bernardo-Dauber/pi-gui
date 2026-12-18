@@ -578,63 +578,63 @@
       "channel": "pi-gui:terminal-ensure-panel",
       "type": "request",
       "rpc": "pi-gui:terminal-ensure-panel",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalCreateSession",
       "channel": "pi-gui:terminal-create-session",
       "type": "request",
       "rpc": "pi-gui:terminal-create-session",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalSetActiveSession",
       "channel": "pi-gui:terminal-set-active-session",
       "type": "request",
       "rpc": "pi-gui:terminal-set-active-session",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalWrite",
       "channel": "pi-gui:terminal-write",
       "type": "request",
       "rpc": "pi-gui:terminal-write",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalResize",
       "channel": "pi-gui:terminal-resize",
       "type": "request",
       "rpc": "pi-gui:terminal-resize",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalRestartSession",
       "channel": "pi-gui:terminal-restart-session",
       "type": "request",
       "rpc": "pi-gui:terminal-restart-session",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalCloseSession",
       "channel": "pi-gui:terminal-close-session",
       "type": "request",
       "rpc": "pi-gui:terminal-close-session",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalSetTitle",
       "channel": "pi-gui:terminal-set-title",
       "type": "request",
       "rpc": "pi-gui:terminal-set-title",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalSetFocused",
       "channel": "pi-gui:terminal-set-focused",
       "type": "notification",
       "rpc": "pi-gui:terminal-set-focused",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "sidePanelSetFocused",
@@ -648,21 +648,21 @@
       "channel": "pi-gui:terminal-data",
       "type": "event",
       "rpc": "pi-gui:terminal-data",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalExit",
       "channel": "pi-gui:terminal-exit",
       "type": "event",
       "rpc": "pi-gui:terminal-exit",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "terminalError",
       "channel": "pi-gui:terminal-error",
       "type": "event",
       "rpc": "pi-gui:terminal-error",
-      "owner": "tauri-shell"
+      "owner": "pi-core"
     },
     {
       "key": "getNotificationPermissionStatus",

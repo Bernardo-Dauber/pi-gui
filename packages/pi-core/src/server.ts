@@ -20,11 +20,25 @@ import {
   decodeTurnChangesInput,
 } from "./contracts/review.js";
 import {
+  TERMINAL_EVENT_CHANNELS,
+  type TerminalDataEvent,
+  type TerminalErrorEvent,
+  type TerminalEventChannel,
+  type TerminalEventPayload,
+  type TerminalExitEvent,
+  type TerminalSize,
+} from "./contracts/terminal.js";
+import {
   expectSaveTaskWorkbenchTemplateInput,
   expectWorkspaceFileListOptions,
 } from "./contracts/request-validation.js";
 import { PiCoreStore, resolvePiCoreDataDir } from "./domain/pi-core-store.js";
 import type { TurnCheckpointStore } from "./domain/review/checkpoint-store.js";
+import {
+  MAX_WRITE_LENGTH,
+  TerminalService,
+  type TerminalEventSink,
+} from "./domain/terminal/terminal-service.js";
 import { WorkbenchRequests } from "./domain/workbench/workbench-requests.js";
 import {
   CORE_VERSION,
@@ -240,6 +254,52 @@ function readObject(
     }
   }
   throw invalidParams(`${label} must be an object`);
+}
+
+function readTerminalString(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+  label: string,
+  allowEmpty = false,
+): string {
+  for (const key of keys) {
+    const value = params[key];
+    if (typeof value === "string" && (allowEmpty || value.length > 0)) return value;
+  }
+  throw invalidParams(`${label} is required`);
+}
+
+function readTerminalSize(
+  params: Record<string, unknown>,
+  required: boolean,
+): Partial<TerminalSize> | undefined {
+  const raw =
+    params.size !== undefined
+      ? params.size
+      : "cols" in params || "rows" in params
+        ? params
+        : undefined;
+  if (raw === undefined) {
+    if (required) throw invalidParams("size is required");
+    return undefined;
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw invalidParams("size must be an object");
+  }
+  const record = raw as Record<string, unknown>;
+  const size: { cols?: number; rows?: number } = {};
+  for (const key of ["cols", "rows"] as const) {
+    const value = record[key];
+    if (value === undefined) {
+      if (required) throw invalidParams(`size.${key} is required`);
+      continue;
+    }
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+      throw invalidParams(`size.${key} must be a positive integer`);
+    }
+    size[key] = value;
+  }
+  return size;
 }
 
 function sessionTargetFromParams(
@@ -520,6 +580,41 @@ function methodFor(method: string): string {
     setMcpServerEnabled: "setMcpServerEnabled",
     "pi-gui:set-codemode-always-on": "setCodemodeAlwaysOn",
     setCodemodeAlwaysOn: "setCodemodeAlwaysOn",
+    "pi-gui:terminal-ensure-panel": "ensureTerminalPanel",
+    terminalEnsurePanel: "ensureTerminalPanel",
+    ensureTerminalPanel: "ensureTerminalPanel",
+    ensurePanel: "ensureTerminalPanel",
+    "pi-gui:terminal-create-session": "createTerminalSession",
+    terminalCreateSession: "createTerminalSession",
+    createTerminalSession: "createTerminalSession",
+    "pi-gui:terminal-set-active-session": "setActiveTerminalSession",
+    terminalSetActiveSession: "setActiveTerminalSession",
+    setActiveTerminalSession: "setActiveTerminalSession",
+    setActiveSession: "setActiveTerminalSession",
+    "pi-gui:terminal-write": "writeTerminal",
+    terminalWrite: "writeTerminal",
+    writeTerminal: "writeTerminal",
+    write: "writeTerminal",
+    "pi-gui:terminal-resize": "resizeTerminal",
+    terminalResize: "resizeTerminal",
+    resizeTerminal: "resizeTerminal",
+    resize: "resizeTerminal",
+    "pi-gui:terminal-restart-session": "restartTerminalSession",
+    terminalRestartSession: "restartTerminalSession",
+    restartTerminalSession: "restartTerminalSession",
+    terminalRestart: "restartTerminalSession",
+    restart: "restartTerminalSession",
+    "pi-gui:terminal-close-session": "closeTerminalSession",
+    terminalCloseSession: "closeTerminalSession",
+    closeTerminalSession: "closeTerminalSession",
+    close: "closeTerminalSession",
+    "pi-gui:terminal-set-title": "setTerminalTitle",
+    terminalSetTitle: "setTerminalTitle",
+    setTerminalTitle: "setTerminalTitle",
+    setTitle: "setTerminalTitle",
+    "pi-gui:terminal-set-focused": "terminalSetFocused",
+    terminalSetFocused: "terminalSetFocused",
+    setTerminalFocused: "terminalSetFocused",
   };
   return aliases[method] ?? method;
 }
@@ -530,7 +625,13 @@ interface RequestContext {
   readonly hasId: boolean;
 }
 
-class ClientConnection {
+const TERMINAL_COALESCE_INTERVAL_MS = 8;
+const TERMINAL_COALESCE_MAX_CHARS = 32 * 1024;
+const TERMINAL_MAX_PENDING_CHARS = 128 * 1024;
+const TERMINAL_SOCKET_HIGH_WATER_BYTES = 1024 * 1024;
+
+class ClientConnection implements TerminalEventSink {
+  readonly clientId: number;
   private readonly queue: string[] = [];
   private waitingDrain = false;
   private ending = false;
@@ -542,14 +643,22 @@ class ClientConnection {
   private hasPublishedCatalog = false;
   private lastPublishedCatalog: DesktopAppState["runtimeByWorkspace"] | undefined;
   private closed = false;
+  private readonly terminalPending = new Map<string, string>();
+  private terminalPendingChars = 0;
+  private terminalFlushTimer: NodeJS.Timeout | undefined;
+  private terminalCoalesceWindowOpen = false;
+  private readonly terminalBackpressuredIds = new Set<string>();
   private readonly unsubscribeState: () => void;
   private readonly unsubscribeTranscript: () => void;
 
   constructor(
     private readonly socket: net.Socket,
     private readonly store: PiCoreStore,
+    clientId: number,
+    private readonly terminalService: TerminalService,
     private readonly onClose: () => void,
   ) {
+    this.clientId = clientId;
     this.unsubscribeState = store.subscribe((state) => this.queueState(state), {
       emitInitial: false,
     });
@@ -569,6 +678,14 @@ class ClientConnection {
     this.queue.length = 0;
     this.pendingState = undefined;
     this.pendingTranscript = false;
+    if (this.terminalFlushTimer) {
+      clearTimeout(this.terminalFlushTimer);
+      this.terminalFlushTimer = undefined;
+    }
+    this.terminalCoalesceWindowOpen = false;
+    this.terminalPending.clear();
+    this.terminalPendingChars = 0;
+    this.terminalBackpressuredIds.clear();
     this.onClose();
   }
 
@@ -618,13 +735,123 @@ class ClientConnection {
     }
     if (!this.socket.write(frame)) {
       this.waitingDrain = true;
-      this.socket.once("drain", () => {
-        this.waitingDrain = false;
-        this.flushOutgoing();
-      });
+      this.socket.once("drain", () => this.handleDrain());
       return false;
     }
     return true;
+  }
+
+  isOpen(): boolean {
+    return !this.closed && !this.socket.destroyed && !this.socket.writableEnded && !this.ending;
+  }
+
+  sendEvent(channel: TerminalEventChannel, payload: TerminalEventPayload): boolean {
+    switch (channel) {
+      case TERMINAL_EVENT_CHANNELS.data: {
+        const event = payload as TerminalDataEvent;
+        return this.enqueueTerminalData(event.terminalId, event.data);
+      }
+      case TERMINAL_EVENT_CHANNELS.exit:
+      case TERMINAL_EVENT_CHANNELS.error: {
+        const event = payload as TerminalExitEvent | TerminalErrorEvent;
+        this.flushTerminalDataFor(event.terminalId);
+        this.writeEvent(channel, payload);
+        this.maybeResumeTerminalOutput();
+        return true;
+      }
+      default:
+        return true;
+    }
+  }
+
+  private hasTerminalSocketPressure(): boolean {
+    return (
+      this.waitingDrain ||
+      this.socket.writableNeedDrain ||
+      this.socket.writableLength >= TERMINAL_SOCKET_HIGH_WATER_BYTES
+    );
+  }
+
+  private enqueueTerminalData(terminalId: string, data: string): boolean {
+    if (!this.isOpen()) return true;
+    if (data.length === 0) return true;
+    this.terminalPending.set(terminalId, (this.terminalPending.get(terminalId) ?? "") + data);
+    this.terminalPendingChars += data.length;
+    if (!this.hasTerminalSocketPressure()) {
+      if (!this.terminalCoalesceWindowOpen) {
+        this.openTerminalCoalesceWindow();
+        this.flushTerminalData();
+      } else if (this.terminalPendingChars >= TERMINAL_COALESCE_MAX_CHARS) {
+        this.flushTerminalData();
+      }
+    }
+    const backpressured =
+      this.hasTerminalSocketPressure() || this.terminalPendingChars >= TERMINAL_MAX_PENDING_CHARS;
+    if (backpressured) {
+      this.terminalBackpressuredIds.add(terminalId);
+      return false;
+    }
+    return true;
+  }
+
+  private openTerminalCoalesceWindow(): void {
+    if (this.terminalFlushTimer) return;
+    this.terminalCoalesceWindowOpen = true;
+    this.terminalFlushTimer = setTimeout(() => {
+      this.terminalFlushTimer = undefined;
+      this.terminalCoalesceWindowOpen = false;
+      this.flushTerminalData();
+      this.maybeResumeTerminalOutput();
+    }, TERMINAL_COALESCE_INTERVAL_MS);
+    this.terminalFlushTimer.unref?.();
+  }
+
+  private flushTerminalDataFor(terminalId: string): void {
+    const data = this.terminalPending.get(terminalId);
+    if (!data) return;
+    this.terminalPending.delete(terminalId);
+    this.terminalPendingChars = Math.max(0, this.terminalPendingChars - data.length);
+    const payload: TerminalDataEvent = { terminalId, data };
+    this.writeEvent(TERMINAL_EVENT_CHANNELS.data, payload);
+  }
+
+  private flushTerminalData(): void {
+    if (!this.isOpen() || this.hasTerminalSocketPressure()) return;
+    while (this.terminalPending.size > 0) {
+      const next = this.terminalPending.entries().next();
+      if (next.done) break;
+      const [terminalId, data] = next.value;
+      this.terminalPending.delete(terminalId);
+      this.terminalPendingChars = Math.max(0, this.terminalPendingChars - data.length);
+      const payload: TerminalDataEvent = { terminalId, data };
+      const accepted = this.writeEvent(TERMINAL_EVENT_CHANNELS.data, payload);
+      if (!accepted || this.hasTerminalSocketPressure()) break;
+    }
+  }
+
+  private maybeResumeTerminalOutput(): void {
+    if (
+      this.closed ||
+      this.terminalBackpressuredIds.size === 0 ||
+      this.waitingDrain ||
+      this.terminalPendingChars > 0 ||
+      this.hasTerminalSocketPressure()
+    ) {
+      return;
+    }
+    const terminalIds = [...this.terminalBackpressuredIds];
+    this.terminalBackpressuredIds.clear();
+    for (const terminalId of terminalIds) {
+      this.terminalService.resumeOutput(terminalId);
+    }
+  }
+
+  private handleDrain(): void {
+    this.waitingDrain = false;
+    this.flushOutgoing();
+    if (this.waitingDrain || this.closed) return;
+    this.flushTerminalData();
+    this.maybeResumeTerminalOutput();
   }
 
   private stateForPush(state: DesktopAppState): DesktopAppState {
@@ -717,10 +944,7 @@ class ClientConnection {
         if (frame === undefined) break;
         if (!this.socket.write(frame)) {
           this.waitingDrain = true;
-          this.socket.once("drain", () => {
-            this.waitingDrain = false;
-            this.flushOutgoing();
-          });
+          this.socket.once("drain", () => this.handleDrain());
           return;
         }
       }
@@ -735,10 +959,7 @@ class ClientConnection {
         });
         if (frame !== undefined && !this.socket.write(frame)) {
           this.waitingDrain = true;
-          this.socket.once("drain", () => {
-            this.waitingDrain = false;
-            this.flushOutgoing();
-          });
+          this.socket.once("drain", () => this.handleDrain());
           return;
         }
         continue;
@@ -774,10 +995,7 @@ class ClientConnection {
         });
         if (frame !== undefined && !this.socket.write(frame)) {
           this.waitingDrain = true;
-          this.socket.once("drain", () => {
-            this.waitingDrain = false;
-            this.flushOutgoing();
-          });
+          this.socket.once("drain", () => this.handleDrain());
           return;
         }
         continue;
@@ -810,6 +1028,7 @@ async function dispatch(
   store: PiCoreStore,
   connection: ClientConnection,
   hasId: boolean,
+  terminalService: TerminalService,
   workbench: WorkbenchRequests,
 ): Promise<unknown> {
   switch (method) {
@@ -1401,6 +1620,117 @@ async function dispatch(
         readBoolean(params, ["alwaysOn", "enabled"], "alwaysOn"),
       );
     }
+    case "ensureTerminalPanel": {
+      const workspaceId = readTerminalString(
+        params,
+        ["workspaceId", "id", "workspace"],
+        "workspaceId",
+      );
+      const terminalScopeId = readTerminalString(
+        params,
+        ["terminalScopeId", "scopeId", "scope"],
+        "terminalScopeId",
+      );
+      return terminalService.ensurePanel(
+        connection,
+        workspaceId,
+        terminalScopeId,
+        readTerminalSize(params, false),
+      );
+    }
+    case "createTerminalSession": {
+      const workspaceId = readTerminalString(
+        params,
+        ["workspaceId", "id", "workspace"],
+        "workspaceId",
+      );
+      const terminalScopeId = readTerminalString(
+        params,
+        ["terminalScopeId", "scopeId", "scope"],
+        "terminalScopeId",
+      );
+      return terminalService.createSession(
+        connection,
+        workspaceId,
+        terminalScopeId,
+        readTerminalSize(params, false),
+      );
+    }
+    case "setActiveTerminalSession": {
+      const workspaceId = readTerminalString(
+        params,
+        ["workspaceId", "id", "workspace"],
+        "workspaceId",
+      );
+      const terminalScopeId = readTerminalString(
+        params,
+        ["terminalScopeId", "scopeId", "scope"],
+        "terminalScopeId",
+      );
+      const terminalId = readTerminalString(
+        params,
+        ["terminalId", "terminalSessionId"],
+        "terminalId",
+      );
+      return terminalService.setActiveSession(connection, workspaceId, terminalScopeId, terminalId);
+    }
+    case "writeTerminal": {
+      const terminalId = readTerminalString(
+        params,
+        ["terminalId", "terminalSessionId", "id"],
+        "terminalId",
+      );
+      const data = params.data;
+      if (typeof data !== "string") throw invalidParams("data must be a string");
+      if (data.length > MAX_WRITE_LENGTH) {
+        throw invalidParams(`Terminal write exceeds ${MAX_WRITE_LENGTH} characters`);
+      }
+      terminalService.write(connection, terminalId, data);
+      return undefined;
+    }
+    case "resizeTerminal": {
+      const terminalId = readTerminalString(
+        params,
+        ["terminalId", "terminalSessionId", "id"],
+        "terminalId",
+      );
+      const size = readTerminalSize(params, true);
+      if (!size?.cols || !size.rows) throw invalidParams("size is required");
+      terminalService.resize(connection, terminalId, { cols: size.cols, rows: size.rows });
+      return undefined;
+    }
+    case "restartTerminalSession": {
+      const terminalId = readTerminalString(
+        params,
+        ["terminalId", "terminalSessionId", "id"],
+        "terminalId",
+      );
+      return terminalService.restart(connection, terminalId, readTerminalSize(params, false));
+    }
+    case "closeTerminalSession": {
+      const terminalId = readTerminalString(
+        params,
+        ["terminalId", "terminalSessionId", "id"],
+        "terminalId",
+      );
+      return terminalService.close(connection, terminalId);
+    }
+    case "setTerminalTitle": {
+      const terminalId = readTerminalString(
+        params,
+        ["terminalId", "terminalSessionId", "id"],
+        "terminalId",
+      );
+      const title = readTerminalString(params, ["title"], "title", true);
+      terminalService.setTitle(connection, terminalId, title);
+      return undefined;
+    }
+    case "terminalSetFocused": {
+      if (params.focused !== undefined && typeof params.focused !== "boolean") {
+        throw invalidParams("focused must be a boolean");
+      }
+      return undefined;
+    }
     default:
       throw new RpcFailure(JSON_RPC_ERRORS.methodNotFound, "Method not found");
   }
@@ -1410,6 +1740,7 @@ async function handleRequest(
   message: Record<string, unknown>,
   store: PiCoreStore,
   connection: ClientConnection,
+  terminalService: TerminalService,
   workbench: WorkbenchRequests,
 ): Promise<Record<string, unknown> | undefined> {
   const hasId = Object.prototype.hasOwnProperty.call(message, "id");
@@ -1445,14 +1776,28 @@ async function handleRequest(
     });
   }
 
-  const normalized = methodFor(method);
   try {
     const paramsInput = message.params;
     const params =
       typeof paramsInput === "string"
         ? ({ value: paramsInput } as Record<string, unknown>)
         : paramsObject(paramsInput);
-    const result = await dispatch(normalized, params, store, connection, hasId, workbench);
+    const normalized =
+      method === "createSession" &&
+      (typeof params.terminalScopeId === "string" ||
+        typeof params.scopeId === "string" ||
+        typeof params.scope === "string")
+        ? "createTerminalSession"
+        : methodFor(method);
+    const result = await dispatch(
+      normalized,
+      params,
+      store,
+      connection,
+      hasId,
+      terminalService,
+      workbench,
+    );
     if (!hasId) return undefined;
     return respond(result);
   } catch (error) {
@@ -1486,16 +1831,24 @@ export async function startPiCoreServer(
     });
   await store.initialize();
   const workbench = new WorkbenchRequests(store);
+  const terminalService = new TerminalService({
+    getWorkspacePath: (workspaceId) => store.getWorkspacePath(workspaceId),
+    getIntegratedTerminalShell: () => store.snapshot().integratedTerminalShell,
+    isPackaged: false,
+  });
+  let nextClientId = 1;
 
   const connections = new Set<ClientConnection>();
   const rawSockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
     rawSockets.add(socket);
     socket.once("close", () => rawSockets.delete(socket));
+    const clientId = nextClientId++;
     let connection: ClientConnection | undefined;
-    connection = new ClientConnection(socket, store, () => {
+    connection = new ClientConnection(socket, store, clientId, terminalService, () => {
       if (connection) {
         workbench.resetRenderer(connection);
+        terminalService.disposeClient(clientId);
         connections.delete(connection);
       }
     });
@@ -1514,7 +1867,13 @@ export async function startPiCoreServer(
         send(errorResponse(null, JSON_RPC_ERRORS.invalidRequest, "Invalid Request"));
         return;
       }
-      void handleRequest(parsed as Record<string, unknown>, store, connection!, workbench)
+      void handleRequest(
+        parsed as Record<string, unknown>,
+        store,
+        connection!,
+        terminalService,
+        workbench,
+      )
         .then((response) => {
           if (response !== undefined) send(response);
         })
@@ -1566,6 +1925,7 @@ export async function startPiCoreServer(
     close(): Promise<void> {
       if (closed) return Promise.resolve();
       closed = true;
+      terminalService.dispose();
       connections.clear();
       return new Promise<void>((resolve, reject) => {
         server.close((error) => {

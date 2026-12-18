@@ -21,8 +21,8 @@ Tipos usados no mapa:
 
 Donos:
 
-- **pi-core**: estado do app e domínio — workspaces, sessões/threads, composer, transcript, árvore de sessões, workbench, tarefas agendadas, configurações, providers/modelos, MCP, skills, extensões e extension views/actions, review/git, arquivos do workspace e `ping`/handshake.
-- **casca Tauri** (`tauri-shell` no JSON): integração nativa — janela e foco, diálogos e seletores, clipboard, abrir/revelar no sistema, editores externos, permissões de notificação, tema nativo, terminal PTY, ciclo de vida (flush de rascunho ao fechar, relaunch, abrir URL externa).
+- **pi-core**: estado do app e domínio — workspaces, sessões/threads, composer, transcript, árvore de sessões, workbench, tarefas agendadas, configurações, providers/modelos, MCP, skills, extensões e extension views/actions, review/git, arquivos do workspace, terminal PTY e `ping`/handshake.
+- **casca Tauri** (`tauri-shell` no JSON): integração nativa — janela e foco, diálogos e seletores, clipboard, abrir/revelar no sistema, editores externos, permissões de notificação, tema nativo, ciclo de vida (flush de rascunho ao fechar, relaunch, abrir URL externa).
 - Quando uma operação da casca também precisa de estado do domínio (por exemplo `pickWorkspace`, `pickComposerAttachments`, `setThemeMode` e o ack de rascunho), a casca é a dona do endpoint: executa o diálogo/efeito nativo e chama ou aguarda o `pi-core` antes de responder, para que a UI tenha um único ponto de entrada.
 - Eventos de dono `pi-core` atravessam o socket (`pi-core` → casca → WebKit); eventos de dono `tauri-shell` nascem na casca e não custam round-trip no socket.
 
@@ -31,8 +31,8 @@ Contagens do contrato atual (verificadas pelo teste):
 | Dimensão            | Valor                                                              |
 | ------------------- | ------------------------------------------------------------------ |
 | Total de canais     | 136                                                                |
-| Dono `pi-core`      | 92 (85 request, 6 event, 1 notification)                           |
-| Dono `casca Tauri`  | 44 (30 request, 10 event, 4 notification)                          |
+| Dono `pi-core`      | 104 (93 request, 9 event, 2 notification)                          |
+| Dono `casca Tauri`  | 32 (22 request, 7 event, 3 notification)                           |
 | Tipo `request`      | 115 (114 `invoke` + 1 `sendSync`, `readClipboardImage`)            |
 | Tipo `event`        | 16 (`on`/`subscribeIpc`)                                           |
 | Tipo `notification` | 5 (`send`)                                                         |
@@ -125,19 +125,19 @@ Nomes JSON-RPC: cada método/evento usa exatamente a string do canal (`app:ping`
 | `setNotificationPreferences`          | `pi-gui:set-notification-preferences`           | request      | `pi-gui:set-notification-preferences`           | pi-core     | invoke → handle                       |
 | `setIntegratedTerminalShell`          | `pi-gui:set-integrated-terminal-shell`          | request      | `pi-gui:set-integrated-terminal-shell`          | pi-core     | invoke → handle                       |
 | `setEnableTransparency`               | `pi-gui:set-enable-transparency`                | request      | `pi-gui:set-enable-transparency`                | casca Tauri | invoke → handle                       |
-| `terminalEnsurePanel`                 | `pi-gui:terminal-ensure-panel`                  | request      | `pi-gui:terminal-ensure-panel`                  | casca Tauri | invoke → handle                       |
-| `terminalCreateSession`               | `pi-gui:terminal-create-session`                | request      | `pi-gui:terminal-create-session`                | casca Tauri | invoke → handle                       |
-| `terminalSetActiveSession`            | `pi-gui:terminal-set-active-session`            | request      | `pi-gui:terminal-set-active-session`            | casca Tauri | invoke → handle                       |
-| `terminalWrite`                       | `pi-gui:terminal-write`                         | request      | `pi-gui:terminal-write`                         | casca Tauri | invoke → handle                       |
-| `terminalResize`                      | `pi-gui:terminal-resize`                        | request      | `pi-gui:terminal-resize`                        | casca Tauri | invoke → handle                       |
-| `terminalRestartSession`              | `pi-gui:terminal-restart-session`               | request      | `pi-gui:terminal-restart-session`               | casca Tauri | invoke → handle                       |
-| `terminalCloseSession`                | `pi-gui:terminal-close-session`                 | request      | `pi-gui:terminal-close-session`                 | casca Tauri | invoke → handle                       |
-| `terminalSetTitle`                    | `pi-gui:terminal-set-title`                     | request      | `pi-gui:terminal-set-title`                     | casca Tauri | invoke → handle                       |
-| `terminalSetFocused`                  | `pi-gui:terminal-set-focused`                   | notification | `pi-gui:terminal-set-focused`                   | casca Tauri | send → ipcMain.on (sem resposta)      |
+| `terminalEnsurePanel`                 | `pi-gui:terminal-ensure-panel`                  | request      | `pi-gui:terminal-ensure-panel`                  | pi-core     | invoke → handle                       |
+| `terminalCreateSession`               | `pi-gui:terminal-create-session`                | request      | `pi-gui:terminal-create-session`                | pi-core     | invoke → handle                       |
+| `terminalSetActiveSession`            | `pi-gui:terminal-set-active-session`            | request      | `pi-gui:terminal-set-active-session`            | pi-core     | invoke → handle                       |
+| `terminalWrite`                       | `pi-gui:terminal-write`                         | request      | `pi-gui:terminal-write`                         | pi-core     | invoke → handle                       |
+| `terminalResize`                      | `pi-gui:terminal-resize`                        | request      | `pi-gui:terminal-resize`                        | pi-core     | invoke → handle                       |
+| `terminalRestartSession`              | `pi-gui:terminal-restart-session`               | request      | `pi-gui:terminal-restart-session`               | pi-core     | invoke → handle                       |
+| `terminalCloseSession`                | `pi-gui:terminal-close-session`                 | request      | `pi-gui:terminal-close-session`                 | pi-core     | invoke → handle                       |
+| `terminalSetTitle`                    | `pi-gui:terminal-set-title`                     | request      | `pi-gui:terminal-set-title`                     | pi-core     | invoke → handle                       |
+| `terminalSetFocused`                  | `pi-gui:terminal-set-focused`                   | notification | `pi-gui:terminal-set-focused`                   | pi-core     | send → ipcMain.on (sem resposta)      |
 | `sidePanelSetFocused`                 | `pi-gui:side-panel-set-focused`                 | notification | `pi-gui:side-panel-set-focused`                 | casca Tauri | send → ipcMain.on (sem resposta)      |
-| `terminalData`                        | `pi-gui:terminal-data`                          | event        | `pi-gui:terminal-data`                          | casca Tauri | on ← webContents.send (push)          |
-| `terminalExit`                        | `pi-gui:terminal-exit`                          | event        | `pi-gui:terminal-exit`                          | casca Tauri | on ← webContents.send (push)          |
-| `terminalError`                       | `pi-gui:terminal-error`                         | event        | `pi-gui:terminal-error`                         | casca Tauri | on ← webContents.send (push)          |
+| `terminalData`                        | `pi-gui:terminal-data`                          | event        | `pi-gui:terminal-data`                          | pi-core     | on ← webContents.send (push)          |
+| `terminalExit`                        | `pi-gui:terminal-exit`                          | event        | `pi-gui:terminal-exit`                          | pi-core     | on ← webContents.send (push)          |
+| `terminalError`                       | `pi-gui:terminal-error`                         | event        | `pi-gui:terminal-error`                         | pi-core     | on ← webContents.send (push)          |
 | `getNotificationPermissionStatus`     | `pi-gui:get-notification-permission-status`     | request      | `pi-gui:get-notification-permission-status`     | casca Tauri | invoke → handle                       |
 | `requestNotificationPermission`       | `pi-gui:request-notification-permission`        | request      | `pi-gui:request-notification-permission`        | casca Tauri | invoke → handle                       |
 | `openSystemNotificationSettings`      | `pi-gui:open-system-notification-settings`      | request      | `pi-gui:open-system-notification-settings`      | casca Tauri | invoke → handle                       |
@@ -196,7 +196,7 @@ Hoje `preload.ts` chama `ipcRenderer.sendSync(desktopIpc.readClipboardImage)` e 
 
 ### Canais `send` fire-and-forget (notifications)
 
-São exatamente **5** canais, todos `notification` (JSON-RPC sem `id`, sem resposta e sem erro de retorno): `selectedTranscriptResend` (pi-core), `terminalSetFocused`, `sidePanelSetFocused`, `minimizeWindow` e `closeWindow` (casca Tauri). A UI já os ignora no retorno (`minimizeWindow`/`closeWindow`/`resendSelectedTranscript` não devolvem promessa útil; os dois de foco fazem `Promise.resolve()` depois do `send`). No protocolo, o cliente não abre entrada de resposta para eles; erros de envio só aparecem como fechamento/erro de conexão. O `pi-core` ainda pode responder a `selectedTranscriptResend` emitindo o evento `selectedTranscriptChanged` completo, como hoje `window-owner.ts` faz ao limpar o último transcript publicado.
+São exatamente **5** canais, todos `notification` (JSON-RPC sem `id`, sem resposta e sem erro de retorno): `selectedTranscriptResend` e `terminalSetFocused` (pi-core), `sidePanelSetFocused`, `minimizeWindow` e `closeWindow` (casca Tauri). A UI já os ignora no retorno (`minimizeWindow`/`closeWindow`/`resendSelectedTranscript` não devolvem promessa útil; os dois de foco fazem `Promise.resolve()` depois do `send`). No protocolo, o cliente não abre entrada de resposta para eles; erros de envio só aparecem como fechamento/erro de conexão. O `pi-core` ainda pode responder a `selectedTranscriptResend` emitindo o evento `selectedTranscriptChanged` completo, como hoje `window-owner.ts` faz ao limpar o último transcript publicado.
 
 ### Handshake `flushPendingComposerDraft` / `pendingComposerDraftFlushed`
 
@@ -217,8 +217,8 @@ Os saves em si (`persistComposerDraft`/`updateComposerDraft`) continuam sendo re
 - `stateChanged` (event, pi-core): estado projetado por janela. Substitui snapshots intermediários; `runtimeByWorkspace` é omitido quando não mudou desde o último push àquela conexão/janela (seção 5). A primeira publicação, reload ou reconexão envia o estado completo.
 - `selectedTranscriptChanged` (event, pi-core): payload `SelectedTranscriptRecord | SelectedTranscriptPatch | null`. Em writes incrementais envia patch; no primeiro envio, no resend ou quando não há patch seguro, envia o registro completo (seção 5).
 - `appCommand` (event, casca Tauri): atalhos de teclado da janela (inclusive comandos enfileirados antes de o React assinar, via `createDesktopCommandSubscription`). Não cruza o socket.
-- `terminalData` (event, casca Tauri): fluxo do PTY; alto volume e ordenado por terminal. Pode ser coalescido em lotes maiores, nunca reordenado.
-- `terminalExit` e `terminalError` (event, casca Tauri): eventos terminais de ciclo de vida do terminal. **Nunca** são descartados, coalescidos para longe nem descartados por backpressure; devem ser entregues mesmo se `terminalData` estiver atrasado.
+- `terminalData` (event, pi-core): fluxo do PTY; alto volume e ordenado por terminal. Pode ser coalescido em lotes maiores, nunca reordenado.
+- `terminalExit` e `terminalError` (event, pi-core): eventos terminais de ciclo de vida do terminal. **Nunca** são descartados, coalescidos para longe nem descartados por backpressure; devem ser entregues mesmo se `terminalData` estiver atrasado.
 
 ## 4. Versionamento do protocolo
 
@@ -294,7 +294,7 @@ O `pi-core` mantém a semântica do `StreamingUiPublisher` atual (`apps/desktop/
 O socket é tratado como assíncrono com fila limitada por conexão. Quando `write()` retorna `false` ou o buffer passa de um high-water mark (por exemplo **1 MiB proposto** por conexão), a casca e o `pi-core` aplicam esta política:
 
 - **Streaming coalescível**: snapshots intermediários de `stateChanged` e patches de `selectedTranscriptChanged` são coalescidos — mantém-se apenas o estado mais recente por janela/conexão e acumula-se o patch pendente ou marca-se “transcript sujo” para enviar um patch consolidado/registro completo quando drenar. Snapshots antigos podem ser descartados porque o mais novo os substitui; nunca se acumula uma fila de N estados completos.
-- **`terminalData`**: chunks consecutivos do mesmo terminal podem ser concatenados em lotes maiores, preservando ordem e bytes; se ainda houver pressão sustentada, pausa-se a leitura do PTY (fluxo a montante) até o dreno, em vez de descartar saída silenciosamente.
+- **`terminalData`**: chunks consecutivos do mesmo terminal podem ser concatenados em lotes maiores, preservando ordem e bytes; se ainda houver pressão sustentada, o `pi-core` pausa a leitura do PTY (fluxo a montante) até o dreno, em vez de descartar saída silenciosamente.
 - **Nunca descartar**: respostas de request, erros, eventos terminais (`terminalExit`, `terminalError`), eventos de ciclo de vida (incluindo `flushPendingComposerDraft`/ack e `appCommand`) e mudanças discretas de estado/transcript. Eles entram em fila dedicada não descartável; se o produtor for mais rápido que o consumidor, o produtor é pausado/limitado (ex.: agente/PTY) até drenar.
 - **Ordem e isolamento**: cada conexão tem sua própria fila FIFO de eventos; um cliente lento não bloqueia a publicação para outra janela. Ao detectar cliente morto/backpressure insustentável, fecha-se a conexão e o cliente reconecta, recebendo estado e transcript completos no novo handshake.
 
