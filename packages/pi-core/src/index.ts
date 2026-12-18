@@ -7,6 +7,8 @@ export type {
   MethodNotificationListener,
 } from "./client.js";
 export { startPiCoreServer, resolveSocketPath, resolveDataDir } from "./server.js";
+export { openExternalUrl, parseExternalWebUrl } from "./open-external.js";
+export type { OpenExternalOptions } from "./open-external.js";
 export type { PiCoreServer, StartPiCoreServerOptions } from "./server.js";
 export { PiCoreStore, resolvePiCoreDataDir } from "./domain/pi-core-store.js";
 export type { PiCoreStoreOptions } from "./domain/pi-core-store.js";

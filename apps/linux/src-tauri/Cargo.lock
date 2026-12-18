@@ -2377,7 +2377,9 @@ dependencies = [
 name = "pi-gui-linux"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "libc",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",
