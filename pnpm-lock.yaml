@@ -388,9 +388,15 @@ importers:
 
   packages/pi-core:
     dependencies:
+      '@earendil-works/chord':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@pi-gui/catalogs':
         specifier: workspace:*
         version: link:../catalogs
+      '@pi-gui/extension-ui':
+        specifier: workspace:*
+        version: link:../extension-ui
       '@pi-gui/pi-sdk-driver':
         specifier: workspace:*
         version: link:../pi-sdk-driver

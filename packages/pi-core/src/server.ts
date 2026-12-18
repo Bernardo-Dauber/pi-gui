@@ -1,7 +1,10 @@
 import { existsSync, statSync, unlinkSync } from "node:fs";
-import { chmod, lstat, mkdir, unlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, unlink } from "node:fs/promises";
+import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
+import { parseDesktopHostAction } from "@pi-gui/extension-ui/browser";
+import { parseExtensionAction } from "@pi-gui/session-driver";
 import {
   type AppView,
   type ComposerAttachment,
@@ -32,7 +35,21 @@ import {
   expectSaveTaskWorkbenchTemplateInput,
   expectWorkspaceFileListOptions,
 } from "./contracts/request-validation.js";
+import type { ExtensionActionEffect } from "./contracts/extension-actions.js";
+import type { PiDesktopExtensionObserver, PiDesktopExtensionRuntime } from "@pi-gui/pi-sdk-driver";
 import { PiCoreStore, resolvePiCoreDataDir } from "./domain/pi-core-store.js";
+import type { PiCoreStoreOptions } from "./domain/pi-core-store.js";
+import { extensionFrameDocument } from "./domain/extensions/extension-frame-document.js";
+import { runExtensionAction as runAppExtensionAction } from "./domain/extensions/app-operations.js";
+import {
+  performExtensionViewHostAction,
+  type ExtensionViewHostActionHost,
+} from "./domain/extensions/extension-view-actions.js";
+import {
+  DesktopExtensionViewOwner,
+  type DesktopExtensionConnectionContext,
+  type DesktopExtensionHostAsset,
+} from "./domain/extensions/extension-view-owner.js";
 import type { TurnCheckpointStore } from "./domain/review/checkpoint-store.js";
 import {
   MAX_WRITE_LENGTH,
@@ -56,6 +73,9 @@ export interface StartPiCoreServerOptions {
   agentDir?: string;
   store?: PiCoreStore;
   checkpointStore?: TurnCheckpointStore;
+  driverOptions?: PiCoreStoreOptions["driverOptions"];
+  openExternal?: (url: string) => Promise<void>;
+  extensionHostAssets?: Readonly<Record<string, DesktopExtensionHostAsset>>;
 }
 
 export interface PiCoreServer {
@@ -518,7 +538,21 @@ function methodFor(method: string): string {
     logoutProvider: "logoutProvider",
     "pi-gui:set-provider-api-key": "setProviderApiKey",
     setProviderApiKey: "setProviderApiKey",
-    "pi-gui:run-extension-action": "runExtensionCommand",
+    "pi-gui:run-extension-action": "runExtensionAction",
+    runExtensionAction: "runExtensionAction",
+    runExtensionCommand: "runExtensionCommand",
+    "pi-gui:list-extension-views": "listExtensionViews",
+    listExtensionViews: "listExtensionViews",
+    "pi-gui:open-extension-view": "openExtensionView",
+    openExtensionView: "openExtensionView",
+    "pi-gui:send-extension-view-message": "sendExtensionViewMessage",
+    sendExtensionViewMessage: "sendExtensionViewMessage",
+    "pi-gui:close-extension-view": "closeExtensionView",
+    closeExtensionView: "closeExtensionView",
+    "pi-gui:get-extension-view-document": "getExtensionViewDocument",
+    getExtensionViewDocument: "getExtensionViewDocument",
+    "pi-gui:get-extension-view-asset": "getExtensionViewAsset",
+    getExtensionViewAsset: "getExtensionViewAsset",
     "pi-gui:get-state": "getState",
     getStateForView: "getState",
     "pi-gui:transcript-request": "getTranscript",
@@ -623,6 +657,14 @@ interface RequestContext {
   readonly store: PiCoreStore;
   readonly connection: ClientConnection;
   readonly hasId: boolean;
+  readonly extensionRuntime: ExtensionHostRuntime;
+}
+
+interface ExtensionHostRuntime {
+  readonly owner: DesktopExtensionViewOwner;
+  readonly pendingActions: Map<string, Set<string>>;
+  readonly connectionOwners: Map<string, number>;
+  readonly openExternal: (url: string) => Promise<void>;
 }
 
 const TERMINAL_COALESCE_INTERVAL_MS = 8;
@@ -650,6 +692,7 @@ class ClientConnection implements TerminalEventSink {
   private readonly terminalBackpressuredIds = new Set<string>();
   private readonly unsubscribeState: () => void;
   private readonly unsubscribeTranscript: () => void;
+  private readonly unsubscribeExtensionUi: () => void;
 
   constructor(
     private readonly socket: net.Socket,
@@ -666,6 +709,9 @@ class ClientConnection implements TerminalEventSink {
       (payload) => this.queueTranscript(payload),
       { emitInitial: false },
     );
+    this.unsubscribeExtensionUi = store.subscribeToExtensionUi((update) => {
+      this.writeEvent("pi-gui:extension-ui-changed", update);
+    });
     socket.on("close", () => this.cleanup());
     socket.on("error", () => socket.destroy());
   }
@@ -675,6 +721,7 @@ class ClientConnection implements TerminalEventSink {
     this.closed = true;
     this.unsubscribeState();
     this.unsubscribeTranscript();
+    this.unsubscribeExtensionUi();
     this.queue.length = 0;
     this.pendingState = undefined;
     this.pendingTranscript = false;
@@ -743,6 +790,11 @@ class ClientConnection implements TerminalEventSink {
 
   isOpen(): boolean {
     return !this.closed && !this.socket.destroyed && !this.socket.writableEnded && !this.ending;
+  }
+
+  /** Pushes a non-terminal JSON-RPC event to the owning client. */
+  pushEvent(method: string, params: unknown): void {
+    this.writeEvent(method, params);
   }
 
   sendEvent(channel: TerminalEventChannel, payload: TerminalEventPayload): boolean {
@@ -1022,6 +1074,96 @@ class ClientConnection implements TerminalEventSink {
   }
 }
 
+function serverExtensionHostActionHost(
+  store: PiCoreStore,
+  runtime: ExtensionHostRuntime,
+  connection: ClientConnection,
+  context: DesktopExtensionConnectionContext,
+): ExtensionViewHostActionHost {
+  const requireCurrentTask = () => {
+    runtime.owner.getConnectionContext(context.connectionId, connection.clientId);
+    const state = store.snapshot();
+    if (
+      state.activeView !== "threads" ||
+      state.selectedWorkspaceId !== context.target.workspaceId ||
+      state.selectedSessionId !== context.target.sessionId
+    ) {
+      throw new Error("Return to the extension's task to use this action");
+    }
+  };
+  return {
+    requireCurrentTask,
+    workspacePath: (workspaceId) => store.getWorkspacePath(workspaceId),
+    workspaces: () => store.getWorkspaceRecords(),
+    openExternal: runtime.openExternal,
+    selectThread: async (resolve) => {
+      setImmediate(() => {
+        const run = async () => {
+          try {
+            requireCurrentTask();
+          } catch {
+            // The user already left the view's task; there is nothing to switch from.
+            return;
+          }
+          try {
+            const state = await store.selectSession(resolve());
+            if (state.lastError) throw new Error(state.lastError);
+          } catch (error) {
+            await store.withError(error);
+          }
+        };
+        void run().catch((error: unknown) => {
+          console.error("[extension-view] open thread failed", error);
+        });
+      });
+    },
+    runStateAction: (action) => action(),
+    createSession: (input) => store.createSession(input),
+    updateComposerDraft: (target, draft) => store.updateComposerDraft(target, draft),
+    openFile: (event) => connection.pushEvent("pi-gui:extension-view-open-file", event),
+  };
+}
+
+async function runCardExtensionAction(
+  store: PiCoreStore,
+  runtime: ExtensionHostRuntime,
+  target: { readonly workspaceId: string; readonly sessionId: string },
+  action: Parameters<typeof runAppExtensionAction>[2],
+): Promise<ExtensionActionEffect | null> {
+  const host = {
+    workspacePath: (workspaceId: string) => store.getWorkspacePath(workspaceId),
+    openExternal: runtime.openExternal,
+    runExtensionCommand: async (
+      targetRef: { readonly workspaceId: string; readonly sessionId: string },
+      command: string,
+    ) => {
+      await store.runExtensionCommand(targetRef, command);
+    },
+    workspaces: () => store.getWorkspaceRecords(),
+    selectThread: async (
+      resolve: () => { readonly workspaceId: string; readonly sessionId: string },
+    ) => {
+      const state = await store.selectSession(resolve());
+      if (state.lastError) throw new Error(state.lastError);
+    },
+  };
+  try {
+    return (await runAppExtensionAction(host, target, action)) ?? null;
+  } catch (error) {
+    store.reportExtensionActionFailure(target, error);
+    return null;
+  }
+}
+
+function closeClientExtensionViews(runtime: ExtensionHostRuntime, clientId: number): void {
+  runtime.owner.closeSender(clientId);
+  for (const [connectionId, ownerId] of runtime.connectionOwners) {
+    if (ownerId !== clientId) continue;
+    runtime.connectionOwners.delete(connectionId);
+    runtime.pendingActions.delete(connectionId);
+  }
+}
+
 async function dispatch(
   method: string,
   params: Record<string, unknown>,
@@ -1030,6 +1172,7 @@ async function dispatch(
   hasId: boolean,
   terminalService: TerminalService,
   workbench: WorkbenchRequests,
+  extensionRuntime: ExtensionHostRuntime,
 ): Promise<unknown> {
   switch (method) {
     case "getState": {
@@ -1421,10 +1564,114 @@ async function dispatch(
       const apiKey = readStringValue(params, ["apiKey", "key"], "apiKey");
       return store.setProviderApiKey(workspaceId, providerId, apiKey);
     }
+    case "runExtensionAction": {
+      const target = sessionTargetFromParams(params, store);
+      const action = parseExtensionAction(params.action);
+      if (!action) throw invalidParams("Invalid extension action");
+      return runCardExtensionAction(store, extensionRuntime, target, action);
+    }
     case "runExtensionCommand": {
       const target = sessionTargetFromParams(params, store);
       const command = readStringValue(params, ["command", "commandText", "text"], "command");
       return store.runExtensionCommand(target, command);
+    }
+    case "listExtensionViews": {
+      return extensionRuntime.owner.listViews(sessionTargetFromParams(params, store));
+    }
+    case "openExtensionView": {
+      const target = sessionTargetFromParams(params, store);
+      const extensionId = readStringValue(params, ["extensionId"], "extensionId");
+      const viewId = readStringValue(params, ["viewId"], "viewId");
+      let connectionId = "";
+      return extensionRuntime.owner
+        .openConnection(
+          { target, extensionId, viewId, senderId: connection.clientId },
+          (message) => {
+            connection.pushEvent("pi-gui:extension-view-message", { connectionId, message });
+          },
+        )
+        .then((opened) => {
+          connectionId = opened.connectionId;
+          extensionRuntime.connectionOwners.set(opened.connectionId, connection.clientId);
+          return opened;
+        });
+    }
+    case "sendExtensionViewMessage": {
+      const connectionId = readStringValue(params, ["connectionId"], "connectionId");
+      const rawMessage = params.message;
+      if (typeof rawMessage !== "object" || rawMessage === null || Array.isArray(rawMessage)) {
+        throw invalidParams("message must be an object");
+      }
+      const message = rawMessage as Record<string, unknown>;
+      if (message.type !== "host-action") {
+        await extensionRuntime.owner.receive(connectionId, connection.clientId, message);
+        return undefined;
+      }
+      const requestId = readStringValue(message, ["requestId"], "requestId");
+      if (requestId.length > 200) throw invalidParams("Invalid host action request ID");
+      extensionRuntime.owner.getConnectionContext(connectionId, connection.clientId);
+      let pending = extensionRuntime.pendingActions.get(connectionId);
+      if (!pending) {
+        pending = new Set();
+        extensionRuntime.pendingActions.set(connectionId, pending);
+      }
+      if (pending.has(requestId) || pending.size >= 32) {
+        connection.pushEvent("pi-gui:extension-view-message", {
+          connectionId,
+          message: {
+            type: "host-action-result",
+            requestId,
+            ok: false,
+            error: "Too many pending desktop actions. Wait for the current actions to finish.",
+          },
+        });
+        return undefined;
+      }
+      pending.add(requestId);
+      let result: {
+        type: "host-action-result";
+        requestId: string;
+        ok: boolean;
+        error?: string;
+      };
+      try {
+        await extensionRuntime.owner.invokeHostAction(
+          connectionId,
+          connection.clientId,
+          parseDesktopHostAction(message.action),
+        );
+        result = { type: "host-action-result", requestId, ok: true };
+      } catch (error) {
+        result = {
+          type: "host-action-result",
+          requestId,
+          ok: false,
+          error: error instanceof Error ? error.message : "Extension action failed",
+        };
+      }
+      pending.delete(requestId);
+      if (pending.size === 0) extensionRuntime.pendingActions.delete(connectionId);
+      connection.pushEvent("pi-gui:extension-view-message", {
+        connectionId,
+        message: result,
+      });
+      return undefined;
+    }
+    case "closeExtensionView": {
+      const connectionId = readStringValue(params, ["connectionId", "value", "id"], "connectionId");
+      extensionRuntime.owner.closeConnection(connectionId, connection.clientId);
+      extensionRuntime.connectionOwners.delete(connectionId);
+      extensionRuntime.pendingActions.delete(connectionId);
+      return undefined;
+    }
+    case "getExtensionViewDocument": {
+      const connectionId = readStringValue(params, ["connectionId"], "connectionId");
+      return extensionRuntime.owner.getDocument(connectionId, connection.clientId);
+    }
+    case "getExtensionViewAsset": {
+      const connectionId = readStringValue(params, ["connectionId"], "connectionId");
+      const assetPath = readStringValue(params, ["path", "assetPath"], "path");
+      return extensionRuntime.owner.getAsset(connectionId, connection.clientId, assetPath);
     }
     case "createWorktree": {
       const input =
@@ -1742,6 +1989,7 @@ async function handleRequest(
   connection: ClientConnection,
   terminalService: TerminalService,
   workbench: WorkbenchRequests,
+  extensionRuntime: ExtensionHostRuntime,
 ): Promise<Record<string, unknown> | undefined> {
   const hasId = Object.prototype.hasOwnProperty.call(message, "id");
   const rawId = message.id;
@@ -1797,6 +2045,7 @@ async function handleRequest(
       hasId,
       terminalService,
       workbench,
+      extensionRuntime,
     );
     if (!hasId) return undefined;
     return respond(result);
@@ -1809,6 +2058,20 @@ async function handleRequest(
   }
 }
 
+async function loadDefaultExtensionHostAssets(): Promise<
+  Readonly<Record<string, DesktopExtensionHostAsset>>
+> {
+  try {
+    const require = createRequire(import.meta.url);
+    const bridgePath = require.resolve("@pi-gui/extension-ui/frame-bridge");
+    const body = await readFile(bridgePath, "utf8");
+    return { "frame-bridge.js": { body, contentType: "text/javascript; charset=utf-8" } };
+  } catch (error) {
+    console.error("[pi-core] extension frame bridge unavailable", error);
+    return {};
+  }
+}
+
 export async function startPiCoreServer(
   options: StartPiCoreServerOptions = {},
 ): Promise<PiCoreServer> {
@@ -1818,7 +2081,53 @@ export async function startPiCoreServer(
   const secureExistingDirectory = options.socketPath === undefined && !env.PI_CORE_SOCKET?.trim();
   await prepareSocketPath(socketPath, secureExistingDirectory);
 
-  const store =
+  const hostAssets = options.extensionHostAssets ?? (await loadDefaultExtensionHostAssets());
+  const openExternal = options.openExternal ?? (async () => {});
+  const connectionsByClientId = new Map<number, ClientConnection>();
+  const connections = new Set<ClientConnection>();
+  let store: PiCoreStore;
+  let extensionRuntime: ExtensionHostRuntime;
+  const extensionHost = new DesktopExtensionViewOwner({
+    frameDocument: extensionFrameDocument,
+    hostAssets,
+    onHostAction: async (context) => {
+      const connection = connectionsByClientId.get(context.senderId);
+      if (!connection) throw new Error("The requesting window is closed");
+      await performExtensionViewHostAction(
+        serverExtensionHostActionHost(store, extensionRuntime, connection, context),
+        context,
+      );
+    },
+    onDiagnostic: (target, source, message) => {
+      console.error("[pi-core][extension-view]", target.sessionId, source, message);
+    },
+  });
+  const unsubscribeExtensionCatalog = extensionHost.subscribe((target) => {
+    const views = extensionHost.listViews(target);
+    for (const connection of connections) {
+      connection.pushEvent("pi-gui:extension-view-catalog-changed", { target, views });
+    }
+  });
+  const providedDesktopExtensions = options.driverOptions?.desktopExtensions;
+  const desktopExtensions: PiDesktopExtensionObserver | undefined = options.store
+    ? undefined
+    : {
+        onChanged: (runtime: PiDesktopExtensionRuntime) => {
+          void extensionHost.replaceRuntime(runtime).catch((error: unknown) => {
+            console.error("[pi-core] extension runtime update failed", error);
+          });
+          return providedDesktopExtensions?.onChanged(runtime);
+        },
+        onInvalidated: (runtime) => {
+          void extensionHost
+            .invalidateRuntime(runtime.target, runtime.generation)
+            .catch((error: unknown) => {
+              console.error("[pi-core] extension runtime invalidation failed", error);
+            });
+          return providedDesktopExtensions?.onInvalidated(runtime);
+        },
+      };
+  store =
     options.store ??
     new PiCoreStore({
       dataDir,
@@ -1828,7 +2137,21 @@ export async function startPiCoreServer(
         : {}),
       ...(options.agentDir ? { agentDir: options.agentDir } : {}),
       ...(options.checkpointStore ? { checkpointStore: options.checkpointStore } : {}),
+      ...(options.driverOptions || desktopExtensions
+        ? {
+            driverOptions: {
+              ...(options.driverOptions ?? {}),
+              ...(desktopExtensions ? { desktopExtensions } : {}),
+            },
+          }
+        : {}),
     });
+  extensionRuntime = {
+    owner: extensionHost,
+    pendingActions: new Map(),
+    connectionOwners: new Map(),
+    openExternal,
+  };
   await store.initialize();
   const workbench = new WorkbenchRequests(store);
   const terminalService = new TerminalService({
@@ -1838,7 +2161,6 @@ export async function startPiCoreServer(
   });
   let nextClientId = 1;
 
-  const connections = new Set<ClientConnection>();
   const rawSockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
     rawSockets.add(socket);
@@ -1847,12 +2169,15 @@ export async function startPiCoreServer(
     let connection: ClientConnection | undefined;
     connection = new ClientConnection(socket, store, clientId, terminalService, () => {
       if (connection) {
+        closeClientExtensionViews(extensionRuntime, clientId);
+        connectionsByClientId.delete(clientId);
         workbench.resetRenderer(connection);
         terminalService.disposeClient(clientId);
         connections.delete(connection);
       }
     });
     connections.add(connection);
+    connectionsByClientId.set(clientId, connection);
 
     const send = (message: Record<string, unknown>): void => connection?.sendResponse(message);
     const processLine = (line: string): void => {
@@ -1873,6 +2198,7 @@ export async function startPiCoreServer(
         connection!,
         terminalService,
         workbench,
+        extensionRuntime,
       )
         .then((response) => {
           if (response !== undefined) send(response);
@@ -1926,19 +2252,27 @@ export async function startPiCoreServer(
       if (closed) return Promise.resolve();
       closed = true;
       terminalService.dispose();
+      unsubscribeExtensionCatalog();
       connections.clear();
+      connectionsByClientId.clear();
+      extensionRuntime.pendingActions.clear();
+      extensionRuntime.connectionOwners.clear();
       return new Promise<void>((resolve, reject) => {
         server.close((error) => {
           removeSocketFile(socketPath);
-          store
-            .close()
-            .catch((storeError: unknown) => {
-              console.error("[pi-core] store close failed", storeError);
-            })
-            .finally(() => {
+          const disposal = extensionHost.dispose().catch((extensionError: unknown) => {
+            console.error("[pi-core] extension host dispose failed", extensionError);
+          });
+          const storeClose = store.close().catch((storeError: unknown) => {
+            console.error("[pi-core] store close failed", storeError);
+          });
+          Promise.allSettled([disposal, storeClose]).then(
+            () => {
               if (error) reject(error);
               else resolve();
-            });
+            },
+            (settleError: unknown) => reject(settleError),
+          );
         });
         for (const socket of rawSockets) socket.destroy();
       });
