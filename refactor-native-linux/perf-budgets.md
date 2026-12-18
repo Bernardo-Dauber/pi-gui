@@ -132,3 +132,11 @@ Qualquer PR que mexa no arranque, na árvore de processos, no renderer, no termi
 Uma regressão face ao baseline desta página bloqueia o merge, salvo aceitação explícita no PR. A aceitação tem de dizer qual métrica, qual mediana nova, e porquê. As metas propostas acima não substituem o baseline: um número pode caber numa meta e ainda assim regredir face ao que foi medido aqui.
 
 Uma corrida só, ou uma janela curta, não conta como o relatório. Bundle e tamanho de pacote comparam com os bytes desta página; repetir a medição no mesmo commit não muda o artefato.
+
+## Resultado final do pacote Linux (tarefa 13)
+
+A comparação métrica por métrica do pacote Linux Tauri v2 com este baseline está em [`measurements/linux-final-comparison.md`](measurements/linux-final-comparison.md).
+
+Resumo das medianas de 5 corridas: arranque 889 ms (Electron 1290 ms); PSS ocioso 301559 KiB, ou 294,5 MiB (Electron 359206 KiB; acima da meta de 210,5 MiB); CPU ociosa 0,0167% (Electron 0,0667%); pico de PSS no streaming 432610 KiB (Electron 462894 KiB); terminal 1665 ms com pico de 468124 KiB (Electron 2816 ms e 625854 KiB). AppImage 60574200 B, `.deb` 48279784 B, desempacotado 217655347 B, todos ≤ 50% do Electron. JS total do renderer em gzip-9: 739950 B (Electron 855731 B).
+
+**Regressão:** a CPU do terminal ficou em 198,9% de um núcleo, contra 186,3% do Electron. O tempo e a CPU do burst de streaming não são comparáveis, porque a metodologia é diferente (turno real contra servidor falso com 1 chunk a cada 10 ms). O cenário paralelo não foi medido.

@@ -1,6 +1,6 @@
 {
   "name": "@pi-gui/linux",
-  "version": "0.0.0",
+  "version": "1.0.1",
   "private": true,
   "license": "MIT",
   "description": "Linux Tauri v2 shell that supervises pi-core and hosts the React desktop UI.",
@@ -11,6 +11,9 @@
     "build": "pnpm run build:renderer && cargo build --release --manifest-path src-tauri/Cargo.toml",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
     "tauri:build": "pnpm run build:renderer && cargo build --release --manifest-path src-tauri/Cargo.toml",
-    "tauri:dev": "pnpm run build:renderer && cargo run --manifest-path src-tauri/Cargo.toml"
+    "tauri:dev": "pnpm run build:renderer && cargo run --manifest-path src-tauri/Cargo.toml",
+    "package:linux": "node scripts/package-linux.mjs",
+    "assert:runtime-deps": "node scripts/assert-packaged-runtime-deps.mjs",
+    "verify:linux": "bash scripts/verify-linux-release.sh release 1.0.1"
   }
 }
