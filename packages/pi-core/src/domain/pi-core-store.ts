@@ -118,6 +118,19 @@ import type {
   NewMcpServerInput,
 } from "../contracts/ipc-types.js";
 import { resolveRepoWorkspaceId } from "../contracts/workspace-roots.js";
+import type { ChangedFilesResult, WorkspaceFilePreview } from "../contracts/workspace-files.js";
+import type {
+  ChangeReviewFileStageInput,
+  ChangeReviewFileStageResult,
+  GetReviewInput,
+  ReviewFileInput,
+  ReviewFileResult,
+  ReviewResult,
+  SetReviewFileReviewedInput,
+  SetReviewFileReviewedResult,
+  TurnChangesInput,
+  TurnChangesResult,
+} from "../contracts/review.js";
 import { decodeTaskWorkbenchTemplate, type TaskWorkbenchTemplate } from "../contracts/workbench.js";
 import { composerImageSavedSkipMessage } from "../contracts/composer-attachments.js";
 import { extensionToolLabels } from "../contracts/tool-labels.js";
@@ -133,6 +146,18 @@ import {
 } from "./extension-notices.js";
 import { appWorktreeRootMatcher } from "./worktrees/app-worktree-roots.js";
 import { GitWorktreeManager } from "./worktrees/worktree-manager.js";
+import {
+  getChangedFiles as readChangedFiles,
+  getFileDiff as readFileDiff,
+  stageFile as stageWorkspaceFile,
+} from "./files/app-store-diff.js";
+import {
+  listWorkspaceFiles as listWorkspaceFilesOnDisk,
+  readWorkspaceFile as readWorkspaceFileOnDisk,
+  type ListWorkspaceFilesOptions,
+} from "./files/app-store-files.js";
+import { ReviewOwner } from "./review/review-owner.js";
+import { TurnCheckpointStore } from "./review/checkpoint-store.js";
 import { createWorkspaceOwner, type WorkspaceOwner } from "./workspace/app-store-workspace.js";
 import { resolveExtensionFlags, type ResolvedExtensionFlags } from "./extension-flags.js";
 import { createConversationOwner, type ConversationOwner } from "./app-store-composer.js";
@@ -173,6 +198,8 @@ type ExtensionUiDialogRequest = Extract<
 export interface PiCoreStoreOptions {
   /** Explicit durable data directory; wins over userDataDir and PI_APP_USER_DATA_DIR. */
   readonly dataDir?: string;
+  /** Shared turn-capture store; defaults to one rooted at the durable data directory. */
+  readonly checkpointStore?: TurnCheckpointStore;
   /** Desktop-compatible alias for dataDir. */
   readonly userDataDir?: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -273,6 +300,8 @@ export class PiCoreStore {
   private readonly sessionSchemaInfoInFlight = new Set<string>();
   private readonly driver: PiSdkDriver;
   private readonly catalogStore: JsonCatalogStore;
+  private readonly checkpointStore: TurnCheckpointStore;
+  private readonly reviewOwner: ReviewOwner;
   private readonly worktreeManager: GitWorktreeManager;
   private readonly worktreeRoot: string;
   private readonly isAppWorktreePath: (path: string) => Promise<boolean>;
@@ -334,10 +363,21 @@ export class PiCoreStore {
       ((attachments: readonly ComposerAttachment[]) => quarantineComposerAttachments(attachments));
     const catalogFilePath = join(dataDir, "catalogs.json");
     this.catalogStore = new JsonCatalogStore({ catalogFilePath });
+    this.checkpointStore = options.checkpointStore ?? new TurnCheckpointStore(dataDir);
+    this.reviewOwner = new ReviewOwner({
+      userDataDir: dataDir,
+      checkpoints: this.checkpointStore,
+      resolveCheckoutPath: (checkoutId) => this.getWorkspacePath(checkoutId),
+      validateTask: (target) => Boolean(this.sessionFromState(target)),
+    });
     const driverOptions: PiSdkDriverConfig = {
       catalogStorage: this.catalogStore,
       ...(agentDir ? { agentDir } : {}),
       ...(options.driverOptions ?? {}),
+      onTurnCaptureBoundary:
+        options.driverOptions?.onTurnCaptureBoundary ??
+        ((boundary, signal) => this.checkpointStore.recordBoundary(boundary, signal)),
+      turnCaptureTimeoutMs: options.driverOptions?.turnCaptureTimeoutMs ?? 10_000,
       isBuiltinExtensionEnabled: (name) => !this.disabledBuiltinExtensions.has(name),
       extensionFlagValuesForSession: (sessionRef) =>
         this.sessionState.extensionFlagsBySession.get(sessionKey(sessionRef)),
@@ -1172,6 +1212,91 @@ export class PiCoreStore {
 
   async removeWorktree(input: RemoveWorktreeInput): Promise<DesktopAppState> {
     return this.workspaceOwner.removeWorktree(input);
+  }
+
+  async listWorktrees(workspaceId?: string) {
+    await this.initialize();
+    return this.catalogStore.worktrees.listWorktrees(workspaceId);
+  }
+
+  /* ── Workspace files, diffs, review and checkpoints ────── */
+
+  async listWorkspaceFiles(
+    workspaceId: string,
+    options?: ListWorkspaceFilesOptions,
+  ): Promise<string[]> {
+    await this.initialize();
+    const workspacePath = this.getWorkspacePath(workspaceId);
+    if (!workspacePath) return [];
+    return listWorkspaceFilesOnDisk(workspacePath, options);
+  }
+
+  async readWorkspaceFile(workspaceId: string, filePath: string): Promise<WorkspaceFilePreview> {
+    await this.initialize();
+    const workspacePath = this.getWorkspacePath(workspaceId);
+    if (!workspacePath) throw new Error(`Unknown workspace: ${workspaceId}`);
+    return readWorkspaceFileOnDisk(workspacePath, filePath);
+  }
+
+  async getChangedFiles(workspaceId: string): Promise<ChangedFilesResult> {
+    await this.initialize();
+    const workspacePath = this.getWorkspacePath(workspaceId);
+    if (!workspacePath) {
+      return {
+        state: "unavailable",
+        error: {
+          code: "workspace-unavailable",
+          message: "Changed files are unavailable because this workspace could not be found.",
+        },
+      };
+    }
+    return readChangedFiles(workspacePath);
+  }
+
+  async getFileDiff(workspaceId: string, filePath: string): Promise<string> {
+    await this.initialize();
+    const workspacePath = this.getWorkspacePath(workspaceId);
+    return workspacePath ? readFileDiff(workspacePath, filePath) : "";
+  }
+
+  async stageFile(
+    workspaceId: string,
+    filePath: string,
+    options: { readonly sourcePath?: string } = {},
+  ): Promise<void> {
+    await this.initialize();
+    const workspacePath = this.getWorkspacePath(workspaceId);
+    if (!workspacePath) throw new Error(`Unknown workspace: ${workspaceId}`);
+    await stageWorkspaceFile(workspacePath, filePath, options);
+  }
+
+  async getTurnChanges(input: TurnChangesInput): Promise<TurnChangesResult> {
+    await this.initialize();
+    return this.reviewOwner.getTurnChanges(input);
+  }
+
+  async getReview(input: GetReviewInput): Promise<ReviewResult> {
+    await this.initialize();
+    return this.reviewOwner.getReview(input);
+  }
+
+  async getReviewFile(input: ReviewFileInput): Promise<ReviewFileResult> {
+    await this.initialize();
+    return this.reviewOwner.getReviewFile(input);
+  }
+
+  async setReviewFileReviewed(
+    input: SetReviewFileReviewedInput,
+  ): Promise<SetReviewFileReviewedResult> {
+    await this.initialize();
+    return this.reviewOwner.setReviewFileReviewed(input);
+  }
+
+  async changeReviewFileStage(
+    input: ChangeReviewFileStageInput,
+  ): Promise<ChangeReviewFileStageResult> {
+    await this.initialize();
+    return this.reviewOwner.changeReviewFileStage(input);
   }
 
   /* ── Composer methods (delegated) ──────────────────────── */

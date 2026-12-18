@@ -30,6 +30,19 @@ import type {
   ChangeReviewFileStageResult,
 } from "./review";
 import type {
+  ChangedFileEntry,
+  ChangedFilesResult,
+  WorkspaceFilePreview,
+} from "@pi-gui/pi-core/contracts/workspace-files";
+export type {
+  ChangedFileEntry,
+  ChangedFilesError,
+  ChangedFilesErrorCode,
+  ChangedFilesResult,
+  ChangedFileStatus,
+  WorkspaceFilePreview,
+} from "@pi-gui/pi-core/contracts/workspace-files";
+import type {
   AppView,
   ComposerAttachment,
   CreateSessionInput,
@@ -392,43 +405,6 @@ export type PiDesktopSelectedTranscriptListener = (
 ) => void;
 export type PiDesktopExtensionUiListener = (update: SessionExtensionUiUpdate) => void;
 export type PiDesktopCommand = (typeof desktopCommands)[keyof typeof desktopCommands];
-
-export type ChangedFileStatus =
-  "added" | "copied" | "deleted" | "modified" | "renamed" | "untracked";
-
-export interface ChangedFileEntry {
-  readonly path: string;
-  readonly previousPath?: string;
-  readonly stagingSourcePath?: string;
-  readonly status: ChangedFileStatus;
-  readonly staged: boolean;
-}
-
-export type ChangedFilesErrorCode =
-  "git-status-failed" | "git-status-invalid" | "workspace-unavailable";
-
-export interface ChangedFilesError {
-  readonly code: ChangedFilesErrorCode;
-  readonly message: string;
-}
-
-export type ChangedFilesResult =
-  | {
-      readonly state: "available";
-      readonly files: readonly ChangedFileEntry[];
-    }
-  | {
-      readonly state: "unavailable";
-      readonly error: ChangedFilesError;
-    };
-
-export interface WorkspaceFilePreview {
-  readonly path: string;
-  readonly content: string;
-  readonly truncated: boolean;
-  readonly binary: boolean;
-  readonly sizeBytes: number;
-}
 
 export interface TerminalSize {
   readonly cols: number;

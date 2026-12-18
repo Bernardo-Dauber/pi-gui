@@ -12,7 +12,20 @@ import {
   selectedTranscriptPatch,
 } from "./contracts/desktop-state.js";
 import type { StartThreadInput } from "./contracts/desktop-state.js";
+import {
+  decodeChangeReviewFileStageInput,
+  decodeGetReviewInput,
+  decodeReviewFileInput,
+  decodeSetReviewFileReviewedInput,
+  decodeTurnChangesInput,
+} from "./contracts/review.js";
+import {
+  expectSaveTaskWorkbenchTemplateInput,
+  expectWorkspaceFileListOptions,
+} from "./contracts/request-validation.js";
 import { PiCoreStore, resolvePiCoreDataDir } from "./domain/pi-core-store.js";
+import type { TurnCheckpointStore } from "./domain/review/checkpoint-store.js";
+import { WorkbenchRequests } from "./domain/workbench/workbench-requests.js";
 import {
   CORE_VERSION,
   JSON_RPC_ERRORS,
@@ -28,6 +41,7 @@ export interface StartPiCoreServerOptions {
   initialWorkspacePaths?: readonly string[];
   agentDir?: string;
   store?: PiCoreStore;
+  checkpointStore?: TurnCheckpointStore;
 }
 
 export interface PiCoreServer {
@@ -262,6 +276,31 @@ function optionalSessionTarget(
   }
 }
 
+function decodeOrInvalid<T>(decode: () => T): T {
+  try {
+    return decode();
+  } catch (error) {
+    throw invalidParams(error instanceof Error ? error.message : String(error));
+  }
+}
+
+function reviewParams(params: Record<string, unknown>): Record<string, unknown> {
+  const nested = params.input;
+  const raw =
+    typeof nested === "object" && nested !== null && !Array.isArray(nested)
+      ? (nested as Record<string, unknown>)
+      : params;
+  if (
+    !("target" in raw) &&
+    typeof raw.workspaceId === "string" &&
+    typeof raw.sessionId === "string"
+  ) {
+    const { workspaceId, sessionId, ...rest } = raw;
+    return { target: { workspaceId, sessionId }, ...rest };
+  }
+  return raw;
+}
+
 function viewFromParams(params: Record<string, unknown>): DesktopAppViewState | undefined {
   const view = params.view;
   if (typeof view === "object" && view !== null && !Array.isArray(view)) {
@@ -430,6 +469,29 @@ function methodFor(method: string): string {
     createWorktree: "createWorktree",
     "pi-gui:remove-worktree": "removeWorktree",
     removeWorktree: "removeWorktree",
+    listWorktrees: "listWorktrees",
+    getWorktrees: "listWorktrees",
+    "pi-gui:list-worktrees": "listWorktrees",
+    "pi-gui:list-workspace-files": "listWorkspaceFiles",
+    listWorkspaceFiles: "listWorkspaceFiles",
+    "pi-gui:read-workspace-file": "readWorkspaceFile",
+    readWorkspaceFile: "readWorkspaceFile",
+    "pi-gui:get-changed-files": "getChangedFiles",
+    getChangedFiles: "getChangedFiles",
+    "pi-gui:get-file-diff": "getFileDiff",
+    getFileDiff: "getFileDiff",
+    "pi-gui:stage-file": "stageFile",
+    stageFile: "stageFile",
+    "pi-gui:get-turn-changes": "getTurnChanges",
+    getTurnChanges: "getTurnChanges",
+    "pi-gui:get-review": "getReview",
+    getReview: "getReview",
+    "pi-gui:get-review-file": "getReviewFile",
+    getReviewFile: "getReviewFile",
+    "pi-gui:set-review-file-reviewed": "setReviewFileReviewed",
+    setReviewFileReviewed: "setReviewFileReviewed",
+    "pi-gui:change-review-file-stage": "changeReviewFileStage",
+    changeReviewFileStage: "changeReviewFileStage",
     "pi-gui:send-child-thread-follow-up": "sendChildThreadFollowUp",
     sendChildThreadFollowUp: "sendChildThreadFollowUp",
     "pi-gui:set-child-supervision-loop": "setChildSupervisionLoop",
@@ -748,6 +810,7 @@ async function dispatch(
   store: PiCoreStore,
   connection: ClientConnection,
   hasId: boolean,
+  workbench: WorkbenchRequests,
 ): Promise<unknown> {
   switch (method) {
     case "getState": {
@@ -777,15 +840,14 @@ async function dispatch(
       return { ok: true };
     }
     case "getTaskWorkbenchTemplate": {
-      return store.getTaskWorkbenchTemplate(sessionTargetFromParams(params, store));
+      const input = reviewParams(params);
+      return workbench.get(sessionTargetFromParams(input, store));
     }
     case "saveTaskWorkbenchTemplate": {
-      const target = sessionTargetFromParams(params, store);
-      const template = params.template;
-      if (typeof template !== "object" || template === null) {
-        throw invalidParams("template is required");
-      }
-      await store.saveTaskWorkbenchTemplate(target, template as never);
+      const input = decodeOrInvalid(() =>
+        expectSaveTaskWorkbenchTemplateInput(reviewParams(params)),
+      );
+      await workbench.save(connection, input);
       return store.getState();
     }
     case "listWorkspaces": {
@@ -1168,6 +1230,84 @@ async function dispatch(
         worktreeId: readStringValue(input, ["worktreeId", "path"], "worktreeId"),
       });
     }
+    case "listWorktrees": {
+      const workspaceId = readOptionalString(params, ["workspaceId", "id"]);
+      return store.listWorktrees(workspaceId);
+    }
+    case "listWorkspaceFiles": {
+      const workspaceId = readStringValue(
+        params,
+        ["workspaceId", "id", "workspace"],
+        "workspaceId",
+      );
+      const rawOptions =
+        "options" in params
+          ? params.options
+          : "force" in params
+            ? { force: params.force }
+            : undefined;
+      const options =
+        rawOptions === undefined
+          ? undefined
+          : decodeOrInvalid(() => expectWorkspaceFileListOptions(rawOptions));
+      return store.listWorkspaceFiles(workspaceId, options ?? undefined);
+    }
+    case "readWorkspaceFile": {
+      return store.readWorkspaceFile(
+        readStringValue(params, ["workspaceId", "id", "workspace"], "workspaceId"),
+        readStringValue(params, ["filePath", "path", "file"], "filePath"),
+      );
+    }
+    case "getChangedFiles": {
+      return store.getChangedFiles(
+        readStringValue(params, ["workspaceId", "id", "workspace"], "workspaceId"),
+      );
+    }
+    case "getFileDiff": {
+      return store.getFileDiff(
+        readStringValue(params, ["workspaceId", "id", "workspace"], "workspaceId"),
+        readStringValue(params, ["filePath", "path", "file"], "filePath"),
+      );
+    }
+    case "stageFile": {
+      const options =
+        typeof params.options === "object" &&
+        params.options !== null &&
+        !Array.isArray(params.options)
+          ? (params.options as Record<string, unknown>)
+          : undefined;
+      const sourcePath =
+        readOptionalString(params, ["sourcePath", "stagingSourcePath", "stagingSource"]) ??
+        (options
+          ? readOptionalString(options, ["sourcePath", "stagingSourcePath", "stagingSource"])
+          : undefined);
+      await store.stageFile(
+        readStringValue(params, ["workspaceId", "id", "workspace"], "workspaceId"),
+        readStringValue(params, ["filePath", "path", "file"], "filePath"),
+        sourcePath === undefined ? {} : { sourcePath },
+      );
+      return undefined;
+    }
+    case "getTurnChanges": {
+      const input = decodeOrInvalid(() => decodeTurnChangesInput(reviewParams(params)));
+      return store.getTurnChanges(input);
+    }
+    case "getReview": {
+      const input = decodeOrInvalid(() => decodeGetReviewInput(reviewParams(params)));
+      return store.getReview(input);
+    }
+    case "getReviewFile": {
+      const input = decodeOrInvalid(() => decodeReviewFileInput(reviewParams(params)));
+      return store.getReviewFile(input);
+    }
+    case "setReviewFileReviewed": {
+      const input = decodeOrInvalid(() => decodeSetReviewFileReviewedInput(reviewParams(params)));
+      return store.setReviewFileReviewed(input);
+    }
+    case "changeReviewFileStage": {
+      const input = decodeOrInvalid(() => decodeChangeReviewFileStageInput(reviewParams(params)));
+      return store.changeReviewFileStage(input);
+    }
     case "sendChildThreadFollowUp": {
       const input =
         typeof params.input === "object" && params.input !== null
@@ -1270,6 +1410,7 @@ async function handleRequest(
   message: Record<string, unknown>,
   store: PiCoreStore,
   connection: ClientConnection,
+  workbench: WorkbenchRequests,
 ): Promise<Record<string, unknown> | undefined> {
   const hasId = Object.prototype.hasOwnProperty.call(message, "id");
   const rawId = message.id;
@@ -1311,7 +1452,7 @@ async function handleRequest(
       typeof paramsInput === "string"
         ? ({ value: paramsInput } as Record<string, unknown>)
         : paramsObject(paramsInput);
-    const result = await dispatch(normalized, params, store, connection, hasId);
+    const result = await dispatch(normalized, params, store, connection, hasId, workbench);
     if (!hasId) return undefined;
     return respond(result);
   } catch (error) {
@@ -1341,8 +1482,10 @@ export async function startPiCoreServer(
         ? { initialWorkspacePaths: options.initialWorkspacePaths }
         : {}),
       ...(options.agentDir ? { agentDir: options.agentDir } : {}),
+      ...(options.checkpointStore ? { checkpointStore: options.checkpointStore } : {}),
     });
   await store.initialize();
+  const workbench = new WorkbenchRequests(store);
 
   const connections = new Set<ClientConnection>();
   const rawSockets = new Set<net.Socket>();
@@ -1351,7 +1494,10 @@ export async function startPiCoreServer(
     socket.once("close", () => rawSockets.delete(socket));
     let connection: ClientConnection | undefined;
     connection = new ClientConnection(socket, store, () => {
-      if (connection) connections.delete(connection);
+      if (connection) {
+        workbench.resetRenderer(connection);
+        connections.delete(connection);
+      }
     });
     connections.add(connection);
 
@@ -1368,7 +1514,7 @@ export async function startPiCoreServer(
         send(errorResponse(null, JSON_RPC_ERRORS.invalidRequest, "Invalid Request"));
         return;
       }
-      void handleRequest(parsed as Record<string, unknown>, store, connection!)
+      void handleRequest(parsed as Record<string, unknown>, store, connection!, workbench)
         .then((response) => {
           if (response !== undefined) send(response);
         })

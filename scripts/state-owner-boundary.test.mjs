@@ -13,8 +13,8 @@ const ownerFiles = [
   "apps/desktop/electron/scheduled-tasks/app-store-scheduled-tasks.ts",
 ];
 
-const reviewedStore = "apps/desktop/electron/workbench/reviewed-store.ts";
-const checkpointStore = "apps/desktop/electron/workbench/checkpoint-store.ts";
+const reviewedStore = "packages/pi-core/src/domain/review/reviewed-store.ts";
+const checkpointStore = "packages/pi-core/src/domain/review/checkpoint-store.ts";
 // Durable files and the atomic writer may appear only in the modules that own them.
 const durableStateOwners = [
   { token: /reviewed-files\.json/, name: "reviewed-files.json", owners: [reviewedStore] },
@@ -31,6 +31,19 @@ const durableStateOwners = [
       "apps/desktop/electron/persistence/app-store-persistence.ts",
       "apps/desktop/electron/persistence/attachment-store.ts",
       "apps/desktop/electron/scheduled-tasks/scheduled-task-store.ts",
+      reviewedStore,
+      checkpointStore,
+    ],
+  },
+  {
+    token: /\bwriteFileAtomicDurable\b/,
+    name: "writeFileAtomicDurable",
+    owners: [
+      "apps/desktop/electron/persistence/atomic-file-write.ts",
+      "packages/pi-core/src/persistence/atomic-file-write.ts",
+      "packages/pi-core/src/persistence/app-store-persistence.ts",
+      "packages/pi-core/src/persistence/attachment-store.ts",
+      "packages/pi-core/src/domain/scheduled-tasks/scheduled-task-store.ts",
       reviewedStore,
       checkpointStore,
     ],

@@ -1,4 +1,28 @@
+import type { WorktreeCatalogSnapshot } from "@pi-gui/catalogs";
 import net from "node:net";
+import type {
+  CreateWorktreeInput,
+  DesktopAppState,
+  RemoveWorktreeInput,
+  WorkspaceRecord,
+} from "./contracts/desktop-state.js";
+import type {
+  ChangeReviewFileStageInput,
+  ChangeReviewFileStageResult,
+  GetReviewInput,
+  ReviewFileInput,
+  ReviewFileResult,
+  ReviewResult,
+  SetReviewFileReviewedInput,
+  SetReviewFileReviewedResult,
+  TurnChangesInput,
+  TurnChangesResult,
+} from "./contracts/review.js";
+import type { ChangedFilesResult, WorkspaceFilePreview } from "./contracts/workspace-files.js";
+import type {
+  SaveTaskWorkbenchTemplateInput,
+  TaskWorkbenchTemplate,
+} from "./contracts/workbench.js";
 import { JSON_RPC_ERRORS, MAX_MESSAGE_BYTES, NdjsonDecoder, PROTOCOL_VERSION } from "./protocol.js";
 
 export interface HelloResult {
@@ -157,6 +181,135 @@ export class PiCoreClient {
   async ping(): Promise<PingResult> {
     const result = await this.request("ping");
     return result as PingResult;
+  }
+
+  async addWorkspace(path: string): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:add-workspace-path", { path })) as DesktopAppState;
+  }
+
+  async listWorkspaces(): Promise<{ readonly workspaces: readonly WorkspaceRecord[] }> {
+    return (await this.request("pi-gui:list-workspaces")) as {
+      readonly workspaces: readonly WorkspaceRecord[];
+    };
+  }
+
+  async selectWorkspace(workspaceId: string): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:select-workspace", { workspaceId })) as DesktopAppState;
+  }
+
+  async renameWorkspace(workspaceId: string, displayName: string): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:rename-workspace", {
+      workspaceId,
+      displayName,
+    })) as DesktopAppState;
+  }
+
+  async removeWorkspace(workspaceId: string): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:remove-workspace", { workspaceId })) as DesktopAppState;
+  }
+
+  async reorderWorkspaces(order: readonly string[]): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:reorder-workspaces", { order })) as DesktopAppState;
+  }
+
+  async syncCurrentWorkspace(): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:sync-current-workspace")) as DesktopAppState;
+  }
+
+  async createWorktree(input: CreateWorktreeInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:create-worktree", { input })) as DesktopAppState;
+  }
+
+  async removeWorktree(input: RemoveWorktreeInput): Promise<DesktopAppState> {
+    return (await this.request("pi-gui:remove-worktree", { input })) as DesktopAppState;
+  }
+
+  async listWorktrees(workspaceId?: string): Promise<WorktreeCatalogSnapshot> {
+    return (await this.request(
+      "pi-gui:list-worktrees",
+      workspaceId === undefined ? undefined : { workspaceId },
+    )) as WorktreeCatalogSnapshot;
+  }
+
+  async listWorkspaceFiles(
+    workspaceId: string,
+    options?: { readonly force?: boolean },
+  ): Promise<string[]> {
+    return (await this.request("pi-gui:list-workspace-files", {
+      workspaceId,
+      ...(options === undefined ? {} : { options }),
+    })) as string[];
+  }
+
+  async readWorkspaceFile(workspaceId: string, filePath: string): Promise<WorkspaceFilePreview> {
+    return (await this.request("pi-gui:read-workspace-file", {
+      workspaceId,
+      filePath,
+    })) as WorkspaceFilePreview;
+  }
+
+  async getChangedFiles(workspaceId: string): Promise<ChangedFilesResult> {
+    return (await this.request("pi-gui:get-changed-files", {
+      workspaceId,
+    })) as ChangedFilesResult;
+  }
+
+  async getFileDiff(workspaceId: string, filePath: string): Promise<string> {
+    return (await this.request("pi-gui:get-file-diff", {
+      workspaceId,
+      filePath,
+    })) as string;
+  }
+
+  async stageFile(workspaceId: string, filePath: string, sourcePath?: string): Promise<void> {
+    await this.request("pi-gui:stage-file", {
+      workspaceId,
+      filePath,
+      ...(sourcePath === undefined ? {} : { sourcePath }),
+    });
+  }
+
+  async getTaskWorkbenchTemplate(target: {
+    readonly workspaceId: string;
+    readonly sessionId: string;
+  }): Promise<TaskWorkbenchTemplate | null> {
+    return (await this.request("pi-gui:get-task-workbench-template", {
+      target,
+    })) as TaskWorkbenchTemplate | null;
+  }
+
+  async saveTaskWorkbenchTemplate(input: SaveTaskWorkbenchTemplateInput): Promise<void> {
+    await this.request("pi-gui:save-task-workbench-template", input);
+  }
+
+  async getTurnChanges(input: TurnChangesInput): Promise<TurnChangesResult> {
+    return (await this.request("pi-gui:get-turn-changes", input)) as TurnChangesResult;
+  }
+
+  async getReview(input: GetReviewInput): Promise<ReviewResult> {
+    return (await this.request("pi-gui:get-review", input)) as ReviewResult;
+  }
+
+  async getReviewFile(input: ReviewFileInput): Promise<ReviewFileResult> {
+    return (await this.request("pi-gui:get-review-file", input)) as ReviewFileResult;
+  }
+
+  async setReviewFileReviewed(
+    input: SetReviewFileReviewedInput,
+  ): Promise<SetReviewFileReviewedResult> {
+    return (await this.request(
+      "pi-gui:set-review-file-reviewed",
+      input,
+    )) as SetReviewFileReviewedResult;
+  }
+
+  async changeReviewFileStage(
+    input: ChangeReviewFileStageInput,
+  ): Promise<ChangeReviewFileStageResult> {
+    return (await this.request(
+      "pi-gui:change-review-file-stage",
+      input,
+    )) as ChangeReviewFileStageResult;
   }
 
   async close(): Promise<void> {
